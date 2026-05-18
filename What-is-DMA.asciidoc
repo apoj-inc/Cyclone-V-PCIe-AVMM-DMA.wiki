@@ -3,6 +3,6 @@ DMA (Direct access memory) - is a technology, that allows periphery devices to w
 There are two types of DMA implementation:
 
 * Third-party DMA - in this implementation a system DMA controller is used, which, along with a CPU, is a bus master. To initiate the DMA transfer, CPU programs the system DMA controller. System DMA controller connects to peripheral devices, controlling data flow, and the data, which is to be transfered between system memory and the peripheral, is going through the system DMA controller;
-* Bus mastering (first party DMA) - in this implementation each of the peripheral devices contains a DMA controller and can become a bus master. To initiate the DMA transfer, CPU writes specific data to specific I/O registers of a peripheral, which triggers a DMA transfer.
+* Bus mastering (first party DMA) - in this implementation each of the peripheral devices contains a DMA controller and can become a bus master. To initiate the DMA transfer, CPU writes specific data to specific I/O registers of a peripheral, which triggers a DMA transfer. Data goes between the peripheral and memory without any intermediaries. 
 
 PCI and PCIe devices use bus mastering, which requires a DMA controller on the device and a device-specific DMA driver, allowing the CPU to talk with the PCIe device
