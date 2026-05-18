@@ -20,3 +20,11 @@ image::https://github.com/user-attachments/assets/005bba37-3567-4523-a25d-da8e01
 Then CPU can write value of `dma_handle` to a particular I/O register of the peripheral device as a part of DMA configuration.
 
 For S/G-style allocation there's another set of functions which perform the same task.
+
+== Triggering DMA transfers
+
+To trigger DMA transfers, CPU needs to create DMA tasks by writing specific data to specific periphery I/O registers as shown on the picture above. To avoid any errors, DMA controller needs to be fully configured before triggering any DMA transfers.
+
+== DMA transfer termination
+
+DMA controller needs to let the CPU know when the DMA transfer has finished. To do it, interrupts are used, and since this project is used on a PCIe device, Mesage Signaled Interrupts (MSIs) are used. MSIs are asserted by writing particular data to a particular address on the same channel, through which DMA data transfer is performed (master bus). On x86 systems, MSIs are routed to on of the CPU core's LAPICs (Local Advanced Platform Interrupt Controller) and handled as any other interrupt. Setting interrupt masks, addresses and data for all active interrupt sources is a part of DMA configuration.
