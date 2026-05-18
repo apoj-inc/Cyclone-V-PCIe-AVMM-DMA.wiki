@@ -11,4 +11,8 @@ Regardless of DMA buffer allocation type, the task, that comes along with alloca
 
 == Address space mapping
 
-image::https://github.com/user-attachments/assets/c952d95d-438a-4ee0-bed8-02ab20404961[Memory mapping between address spaces]
+Assuming the presence of MMU, which most modern systems use, address space mapping can be different depending on whether IOMMU is present or not. IOMMU is a memory address virtualization unit, which does the same job as the MMU, but with peripherals instead of a CPU. If IOMMU is present, then a peripheral operates in IOMMU address space. Otherwise, the peripheral uses physical memory addresses. Following explanation assumes presence of IOMMU.
+
+Allocating memory using regular `kmalloc()` returns an address in CPU virtual address space, maintained by the MMU. It's impossible to determine physical pages, over which the newly allocated buffer is placed, with the CPU virtual address alone, and some of the physical pages can be unmapped to the periphery address space, which is maintained by the IOMMU. To solve this problem, modern OSes provide a set of functions allowing address remapping, for example, Linux DMA API.
+
+image::https://github.com/user-attachments/assets/e3445740-411d-4b26-91bd-c1a285717330[Adress space mapping]
