@@ -1,0 +1,1 @@
+image::https://github.com/user-attachments/assets/4ee61c59-cfa1-4da5-86d8-53f5c2710bd6[High level block scheme]
