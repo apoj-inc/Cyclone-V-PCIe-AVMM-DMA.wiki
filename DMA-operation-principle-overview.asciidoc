@@ -5,7 +5,7 @@ To successfully perform DMA transfers, a DMA buffer needs to be allocated in suc
 * Contiguous - allocates a single physically contiguous DMA buffer;
 * Scatter-gather (S/G) - allocates multiple DMA buffers, which are not contiguous between each other. Generally, a single S/G buffer is smaller in size than a single contiguous DMA buffer;
 
-First one is optimized in terms of DMA hardware, because DMA controller needs to keep track of a single address - an address of a single allocated buffer. Second one is optimized in terms of software: systems with MMU make it difficult to find a big contiguous free chunk of memory in physical address space. However, if IOMMU is on board, S/G allocation may not be needed, because allocating a contiguous memory chunk in an IOMMU address space doesn't need the respective physical memory space to be contiguous.
+First one is optimized in terms of DMA hardware, because DMA controller needs to keep track of a single address - an address of a single allocated buffer. Second one is optimized in terms of software: systems with MMU make it difficult to find a big contiguous free chunk of memory in physical address space.
 
 Regardless of DMA buffer allocation type, the task, that comes along with allocating a buffer, is determining, which address should the peripheral use to read/write to the DMA buffer.
 
@@ -13,6 +13,10 @@ Regardless of DMA buffer allocation type, the task, that comes along with alloca
 
 Assuming the presence of MMU, which most modern systems use, address space mapping can be different depending on whether IOMMU is present or not. IOMMU is a memory address virtualization unit, which does the same job as the MMU, but with peripherals instead of a CPU. If IOMMU is present, then a peripheral operates in IOMMU address space. Otherwise, the peripheral uses physical memory addresses. Following explanation assumes presence of IOMMU.
 
-Allocating memory using regular `kmalloc()` returns an address in CPU virtual address space, maintained by the MMU. It's impossible to determine physical pages, over which the newly allocated buffer is placed, with the CPU virtual address alone, and some of the physical pages can be unmapped to the periphery address space, which is maintained by the IOMMU. To solve this problem, modern OSes provide a set of functions allowing address remapping, for example, Linux DMA API.
+Allocating memory using regular `kmalloc()` returns an address in CPU virtual address space, maintained by the MMU. It's impossible to determine physical pages, over which the newly allocated buffer is placed, with the CPU virtual address alone, and some of the physical pages can be unmapped to the periphery address space, which is maintained by the IOMMU. To solve this problem, modern OSes provide a set of functions allowing address remapping, for example, Linux DMA API. For example, `void *dma_alloc_coherent(struct device *dev, size_t size, dma_addr_t *dma_handle, gfp_t flag)` allocates a physically contiguous buffer of `size` bytes, returns a CPU-space address and writes a peripheral-space address to `dma_handle` variable, both of which point to the same physical address, which points to the start of the buffer.
 
-image::https://github.com/user-attachments/assets/e3445740-411d-4b26-91bd-c1a285717330[Adress space mapping]
+image::https://github.com/user-attachments/assets/005bba37-3567-4523-a25d-da8e016b6092[Adress space mapping]
+
+Then CPU can write value of `dma_handle` to a particular I/O register of the peripheral device as a part of DMA configuration.
+
+For S/G-style allocation there's another set of functions which perform the same task.
