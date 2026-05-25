@@ -4,7 +4,7 @@ Following register map description is for an 8-channel DMA controller. For lower
 
 === DMA CSR
 
-DMA CSR is connected to BAR[2] at offset 0x0000
+DMA CSR is connected to BAR[2] at 0x0000-0x0FFF
 
 ==== Register map layout
 |===
@@ -54,7 +54,7 @@ DMA CSR is connected to BAR[2] at offset 0x0000
 
 === MSIX table
 
-MSIX table is connected to BAR[0] at offset 0x000
+MSIX table is connected to BAR[0] at 0x000-0xFFF
 
 [cols="1,1,1,1,1,1"]
 |===
@@ -72,7 +72,7 @@ MSIX table is connected to BAR[0] at offset 0x000
 
 === DMA task generation
 
-DMA task generation I/O is connected to BAR[2] at offset 0x1000. To generate DMA tasks, a 64-write to a certain address with certain information should be performed:
+DMA task generation I/O is connected to BAR[2] at 0x1000-0x1FFF. To generate DMA tasks, a 64-write to a certain address with certain information should be performed:
 
 * DMA channel N write:
 - A 64-bit write operation should be performed;
@@ -87,3 +87,15 @@ DMA task generation I/O is connected to BAR[2] at offset 0x1000. To generate DMA
 NOTE: Make sure that bit-width of bytecount and offset values are less than `DMA_BYTES_WIDTH` and `DMA_OFFFSET_WIDTH` respectively.
 
 WARNING: Check that `bytecount+offset` isn't out of bounds of the DMA buffer, because DMA doesn't check this internally. If such mistake is commited, DMA controller will write in memory, which belongs to other tasks and processes, potentially crashing the OS.
+
+=== External CSR
+
+External CSR is connected to BAR[2] at 0x2000-0x2FFF. Behaviour is completely user-defined
+
+WARNING: If external CSR is not verified, transactions to it should be performed at your own risk. If AVMM-slave implementation in the external CSR contains errors, then transactions to it can lead to a kernel lockup, which can be resolved only by hard reset, potentially losing data or corrupting the OS. If there's no external CSR or AVMM plug in its place, then under no circumstances perform transactions to it.
+
+=== Forbidden zone
+
+Forbidden zone is at BAR[2] 0x3000-0x3FFF.
+
+WARNING: Under no circumstances perform transactions to it.
