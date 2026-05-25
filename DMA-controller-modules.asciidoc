@@ -1,0 +1,60 @@
+== avmm_dma_top (rtl/src/avmm_dma/avmm_dma_top.sv)
+
+=== Parameter description
+
+[cols="1,1,1,1,1,1"]
+|===
+| Parameter         | Type                    | Description                                            | Min | Max | Note
+| DMA_CHANNEL_COUNT | int                     | Number of DMA channels                                 | 1   | 16  |
+6+|
+| DMA_BYTES_WIDTH   | int                     | Bit-width of DMA task's bytecount                      | 1   | 22  |
+| DMA_OFFFSET_WIDTH | int                     | Bit-width of DMA task's address offset                 | 1   | 22  |
+6+|
+| DMA_WORD_BYTES    | int [DMA_CHANNEL_COUNT] | Byte-width of a word in DMA interface for each channel | 16  | 16  |
+| DMA_WQ_DEPTH      | int [DMA_CHANNEL_COUNT] | Depth of DMAWR FIFO for each channel                   | 1   | -   |
+| DMA_RQ_DEPTH      | int [DMA_CHANNEL_COUNT] | Depth of DMARD FIFO for each channel                   | 1   | -   |
+| DMA_TQ_DEPTH      | int [DMA_CHANNEL_COUNT] | Depth of DMA task FIFO                                 | 1   | -   | All values should be equal (there's a single task FIFO and this parameter is an oversight)
+6+|
+| MAX_WQ_DEPTH      | int                     | Maximum depth of DMAWR FIFOs                           | 1   | -   | Should be equal to max(DMA_WQ_DEPTH)
+| MAX_RQ_DEPTH      | int                     | Maximum depth of DMARD FIFOs                           | 1   | -   | Should be equal to max(DMA_RQ_DEPTH)
+| MAX_TQ_DEPTH      | int                     | Maximum depth of DMA task FIFO                         | 1   | -   | Should be equal to max(DMA_TQ_DEPTH) (this parameter is an oversight)
+6+|
+| BAR_DATA_WIDTH    | int                     | Bit-width of data channels of AVMM slave interfaces    | 128 | 128 |
+| BAR_ADDR_WIDTH    | int                     | Bit-width of address of AVMM slave interfaces          | 12  | 12  |
+6+|
+| TX_DATA_WIDTH     | int                     | Bit-width of data channels of AVMM master interfaces   | 128 | 128 |
+| TX_ADDR_WIDTH     | int                     | Bit-width of address of AVMM master interfaces         | 64  | 64  |
+| TX_BURST_WIDTH    | int                     | Bit-width of burst signal of AVMM master interfaces    | 6   | 6   |
+|===
+
+=== Interface description
+[cols="1,1,1"]
+|===
+| Interface   | Ports         | Description
+| AVMM slave  | csr_s_*       | AVMM slave interface connecting to DMA CSR
+| AVMM slave  | msix_s_*      | AVMM slave interface connecting to MSIX table
+| AVMM slave  | dec_s_*       | AVMM slave interface connecting to DMA task generator
+3+|
+| AVMM master | user_msix_m_* | AVMM master interface used to send external MSIXs
+| AVMM master | tx_*          | AVMM master interface used to perform DMA data transfer
+|===
+
+=== Other ports description
+[cols="1,1,1,1"]
+|===
+| Port               | Direction | Type                                                | Description
+| clk                | input     | logic                                               | Clock
+| rst_n              | input     | logic                                               | Asynchronous reset (active 0)
+4+|
+| user_irq_i         | input     | logic [DMA_CHANNEL_COUNT-1:0]                       | Incoming external IRQ (positive edge sensitive)
+4+|
+| dma_wrdata_valid_i | input     | logic ... [DMA_CHANNEL_COUNT]                       | DMAWR-FIFO valid handshake signal
+| dma_wrdata_ready_o | output    | logic ... [DMA_CHANNEL_COUNT]                       | DMAWR-FIFO ready handshake signal
+| dma_wrdata_count_i | input     | logic [DMA_WQ_ADDR_WIDTH:0] ... [DMA_CHANNEL_COUNT] | DMAWR-FIFO number of entries
+| dma_wrdata_data_i  | input     | logic [TX_DATA_WIDTH-1:0] ... [DMA_CHANNEL_COUNT]   | DMAWR-FIFO data
+4+|
+| dma_rddata_valid_o | output    | logic ... [DMA_CHANNEL_COUNT]                       | DMARD-FIFO valid handshake signal
+| dma_rddata_ready_i | input     | logic ... [DMA_CHANNEL_COUNT]                       | DMARD-FIFO ready handshake signal
+| dma_rddata_free_i  | input     | logic [DMA_RQ_ADDR_WIDTH:0] ... [DMA_CHANNEL_COUNT] | DMARD-FIFO number of free spaces
+| dma_rddata_data_o  | output    | logic [TX_DATA_WIDTH-1:0] ... [DMA_CHANNEL_COUNT]   | DMARD-FIFO data
+|===
