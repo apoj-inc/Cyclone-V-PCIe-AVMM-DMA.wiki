@@ -84,6 +84,6 @@ DMA task generation I/O is connected to BAR[2] at offset 0x1000. To generate DMA
 - Address should be equal to `(N << 4) | 0x8`;
 - Data should be as follows: `(Bytecount of transaction) << 32 | (Address offset of transaction)`.
 
-NOTE: Make sure that bit-width of bytecount and offset values should be less than `DMA_BYTES_WIDTH` and `DMA_OFFFSET_WIDTH` respectively.
+NOTE: Make sure that bit-width of bytecount and offset values are less than `DMA_BYTES_WIDTH` and `DMA_OFFFSET_WIDTH` respectively.
 
 WARNING: Check that `bytecount+offset` isn't out of bounds of the DMA buffer, because DMA doesn't check this internally. If such mistake is commited, DMA controller will write in memory, which belongs to other tasks and processes, potentially crashing the OS.
