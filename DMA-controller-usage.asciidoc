@@ -36,3 +36,16 @@ Following register map description is for an 8-channel DMA controller. For lower
 |===
 
 ==== DMA channel N structure layout
+[cols="1,1,1,1,1"]
+|===
+| Offset | Name            | Mode | Default value                     | Description
+| 0x00   | CAP_NEXT_PTR    | R    | In previous table                 | Pointer do DMA channel N+1 struct
+| 0x04   | DMA_ADDR_LO     | RW   | 0x00000000                        | Lower 32 bits of a starting address of DMA buffer
+| 0x08   | DMA_ADDR_HI     | RW   | 0x00000000                        | Higher 32 bits of a starting address of DMA buffer
+| 0x0C   | DMA_W_BYTES_REG | R    | DMA_WORD_BYTES                    | Byte-width of data channel of DMA bus
+| 0x10   | MAX_WR_LEN      | R    | DMA_WQ_DEPTH[N] * DMA_W_BYTES_REG | Byte-size of DMAWR-FIFO
+| 0x14   | MAX_RD_LEN      | R    | DMA_RQ_DEPTH[N] * DMA_W_BYTES_REG | Byte-size of DMARD-FIFO
+| 0x18   | TQ_DEPTH        | R    | MAX_TQ_DEPTH                      | Depth of the task queue (same for all channel because there's one task queue)
+| 0x1C   | WDATA_CONUT     | R    | 0x00000000                        | Number of entries in DMAWR-FIFO
+| 0x20   | RDATA_FREE      | R    | DMA_RQ_DEPTH                      | Number of free spaces in DMARD-FIFO
+|===
