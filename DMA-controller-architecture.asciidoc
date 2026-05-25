@@ -6,4 +6,14 @@ image::https://github.com/user-attachments/assets/4ee61c59-cfa1-4da5-86d8-53f5c2
 
 MSIs are implemented using MSIX, MSIX table, which contains all DMA and all external interrupts is at BAR[0] with 12-bit wide address. DMA controller's CSR is at BAR[2] in 0x0000..0x1000 address range. DMA controller's task generation is at BAR[2] in 0x1000..0x1FFF addresses. External CSR is at BAR[2] in 0x2000..0x2FFF address range. BAR[2] 0x3000..0x3FFF is hanging and NO transaction should take place at these addresses, otherwise the kernel will lock up. This will be fixed in future iterations by widening external CSR's address range or adding an AVMM-plug, which receives requests and returns empty answers. More specific I/O registers specification is going to be described further.
 
-== DMA controller architecture
+== DMA controller microarchitecture
+
+image::https://github.com/user-attachments/assets/97157887-b254-4aa3-a6d0-68198c4a8cf7[DMA controller uarch]
+
+Ports overview:
+
+* Ports on the right of the DMA controller serve as an interface between DMA and the user logic on the FPGA:
+- Arrows, connected to DMA data movers, signify incoming handshake DMAWR-FIFO interface with data count signal from FIFO and outgoing handshake DMARD-FIFO interface with free spaces signal coming from FIFO;
+- Arrows, connected to the external interrupt controller, signify IRQ wires, which are regular wires akin to legacy-style interrupts.
+* Ports on the left of the DMA controller serve as an interface between DMA controller and a PCIe Hard-IP. All of the ports are Avalon-MM;
+* Ports on the left 
