@@ -262,4 +262,6 @@ pwrite(fd_csr, &wrdata, 4, (off_t)(0x8)); // Write 32-bit data to address 0x8 of
 pread(fd_csr, &rddata, 4, (off_t)(i)) // Read 32-bit data from address 0x8 of external CSR
 ```
 
-Value of `rddata` depends purely on the behaviour of the external CSR.
+Value of `rddata` depends purely on the behaviour of the external CSR. With the driver provided in the repository external CSR can be written to or read from only with 32-bit operations.
+
+WARNING: If external CSR is not verified, transactions to it should be performed at your own risk. If AVMM-slave implementation in the external CSR contains errors, then transactions to it can lead to a kernel lockup, which can be resolved only by hard reset, potentially losing data or corrupting the OS. If there's no external CSR or AVMM plug in its place, then under no circumstances perform transactions to it as it can lead to a kernel lockup.
