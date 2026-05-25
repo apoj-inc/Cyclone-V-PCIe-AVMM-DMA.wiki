@@ -139,7 +139,12 @@ for (int i = 0; i < dma_channel_count; i++) {
 }
 ```
 
-Then chrdev files are created, which creates an API between the driver and userspace applications.
+Then chrdev files are created, which creates an API between the driver and userspace applications:
+
+* hdlnocgen_c5pN - this file creates an interface for initiating DMA read/write opeartion on DMA channel N;
+* hdlnocgen_c5p_user_irq - this file allows for checking external IRQ status and for clearing asserted external IRQs;
+* hdlnocgen_c5p_env_csr - this file allows for interacting with the external CSR.
+
 [source,c]
 ```
 // Driver device setup
