@@ -261,7 +261,7 @@ uint32_t wrdata = 0xDEADBEEF;
 uint32_t rddata;
 
 pwrite(fd_csr, &wrdata, 4, (off_t)(0x8)); // Write 32-bit data to address 0x8 of external CSR
-pread(fd_csr, &rddata, 4, (off_t)(i)) // Read 32-bit data from address 0x8 of external CSR
+pread(fd_csr, &rddata, 4, (off_t)(0x8)) // Read 32-bit data from address 0x8 of external CSR
 ```
 
 Value of `rddata` depends purely on the behaviour of the external CSR. With the driver provided in the repository external CSR can be written to or read from only with 32-bit operations.
