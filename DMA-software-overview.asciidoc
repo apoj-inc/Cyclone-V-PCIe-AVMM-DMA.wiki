@@ -234,7 +234,6 @@ read(dma_fd, dma_read, sizeof(dma_read));    // DMA channel 4 write to host
 
 === Checking external interrupts
 
-Example - 
 [source,c]
 ```
 int fd_irq = open("/dev/hdlnocgen_c5p_user_irq", O_RDWR);
