@@ -1,4 +1,4 @@
-== avmm_dma_top (rtl/src/avmm_dma/avmm_dma_top.sv)
+== DMA toplevel module
 
 === Parameter description
 
@@ -59,7 +59,15 @@
 | dma_rddata_data_o  | output    | logic [TX_DATA_WIDTH-1:0] ... [DMA_CHANNEL_COUNT]   | DMARD-FIFO data
 |===
 
-=== Module description
-Instantiates and interconnects all of the DMA controller components. Further module descriptions won't have parameter descriptions, because all of the parameters are trickled down from the DMA toplevel module.
+=== Connectivity
 
-== avmm_dma_csr (rtl/src/avmm_dma_csr.sv)
+* AVMM ports should be connected to the Hard-IP or the interconnect, which allow for DMA controller configuration through AVMM-slave port and DMA data + MSI transport to the DMAed memory. In the provided example AVMM interfaces are connected to the Cyclone-V AVMM PCIe Hard IP by Altera. Following is the information about the implementation:
+- `csr_s_*` and `dec_s_*` are connected to BAR[2] through a demultiplex with address ranges 0x0000-0x0FFF and 0x1000-0x1FFF respectively;
+- BAR[2] is also demultiplexed into the external CSR on address range 0x2000-0x2FFF, but this connection doesn't go through the DMA controller, so it's not regarded as a part of it;
+- `msix_s_*` is connected to BAR[0] at address range 0x000-0xFFF;
+- TX is connected to both `user_msix_m_*` and `tx_*` through a multiplexer, which transport external MSIXs and DMA data with DMA MSIXs respectively.
+* DMAWR-FIFO, through which data is written from the DMA controller to the host, should be connected to `dma_wrdata_*` ports, which consist of an incoming handshake interface (valid_i, data_i, ready_o) and an information about a number of entries in the DMAWR-FIFO;
+* DMARD-FIFO, through which data is written from the host to the DMA controller, should be connected to `dma_rddata_*` ports, which consist of an outgoing handshake interface (valid_o, data_o, ready_i) and an information about a number of free spaces in the DMARD-FIFO;
+- Module `stream_fifo` (rtl/src/primitives/stream_fifo.sv) is an example of a FIFO, which is suitable for both DMAWR-FIFO and DMARD-FIFO as it uses handshake interfaces and provides data about number of entries and free spaces. Module `avmm_dma_echodevice` (rtl/src/example/avmm_dma_echodevice.sv) is an example of how to connect such FIFOs to the DMA controller;
+* External interrupt sources should be connected to the `user_irq_i` port;
+- Module `avmm_dma_echodevice` (rtl/src/example/avmm_dma_echodevice.sv) is an example of how to connect external interrupts to the DMA controller: external CSR serves as a source of external interrupts. External CSR is connected to BAR[2] at addresses 0x2000-0x2FFF and generates an external interrupt N if 0xFFFFFFFF is written to the address N*4 using 32-bit write operation.
