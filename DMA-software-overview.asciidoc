@@ -210,7 +210,8 @@ return 0;
 
 == Userspace application development
 
-Operations on DMA channel 4:
+=== DMA operations
+Example - operations on DMA channel 4:
 [source,c]
 ```
 dma_fd = open("/dev/hdlnocgen_c5p4", O_RDWR);
@@ -230,3 +231,35 @@ read(dma_fd, dma_read, sizeof(dma_read));    // DMA channel 4 write to host
 ```
 
 `input_str` and `dma_read` can be of any type, just make sure that their sizes are aligned to 16 bytes (in the future support for unaligned accesses will be added and this requirement won't be there anymore).
+
+=== Checking external interrupts
+
+Example - 
+[source,c]
+```
+int fd_irq = open("/dev/hdlnocgen_c5p_user_irq", O_RDWR);
+if (fd_irq < 0) {
+    return fd_irq;
+}
+
+uint8_t irq_status;
+uint8_t deassert_irq = 0;
+uint8_t external_interrupt_index = 3; // Interacting with external interrupt number 3
+
+pread(fd_irq, &irq_status, sizeof(irq_status), (off_t)(external_interrupt_index)); // Check status of external interrupt number 3 (irq_status will be 1 if asserted)
+pwrite(fd_irq, &deassert_irq, sizeof(deassert_irq), (off_t)(external_interrupt_index)); // Deassert external interrupt number 3 (status will be read as 0 until is asserted from FPGA again).
+
+=== Interaction with external CSR
+int fd_csr = open("/dev/hdlnocgen_c5p_env_csr", O_RDWR);
+if (fd_csr < 0) {
+    return fd_csr;
+}
+
+uint32_t wrdata = 0xDEADBEEF;
+uint32_t rddata;
+
+pwrite(fd_csr, &wrdata, 4, (off_t)(0x8)); // Write 32-bit data to address 0x8 of external CSR
+pread(fd_csr, &rddata, 4, (off_t)(i)) // Read 32-bit data from address 0x8 of external CSR
+```
+
+Value of `rddata` depends purely on the behaviour of the external CSR.
