@@ -58,3 +58,8 @@
 | dma_rddata_free_i  | input     | logic [DMA_RQ_ADDR_WIDTH:0] ... [DMA_CHANNEL_COUNT] | DMARD-FIFO number of free spaces
 | dma_rddata_data_o  | output    | logic [TX_DATA_WIDTH-1:0] ... [DMA_CHANNEL_COUNT]   | DMARD-FIFO data
 |===
+
+=== Module description
+Instantiates and interconnects all of the DMA controller components. Further module descriptions won't have parameter descriptions, because all of the parameters are trickled down from the DMA toplevel module.
+
+== avmm_dma_csr (rtl/src/avmm_dma_csr.sv)
