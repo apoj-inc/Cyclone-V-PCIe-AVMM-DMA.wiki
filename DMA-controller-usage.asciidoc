@@ -113,4 +113,4 @@ WARNING: Under no circumstances perform transactions to it as it will lead to a 
 
 After doing all this, DMA channel is ready for operation and performing DMA tasks.
 
-WARNING: When using the DMA controller, design and use your system in a way, that DMAWR-FIFO is read from and DMARD-FIFO is written to from the other end, otherwise DMA controller will get stuck and require reprogramming the FPGA. Hard reset driven by software will get added to the DMA CSR in the future.
+WARNING: When using the DMA controller, design and use your system in a way, that DMAWR-FIFO is read from and DMARD-FIFO is written to from the other end, otherwise DMA controller will get stuck because of lack of data in DMAWR-FIFO or lack of free space in DMARD-FIFO and require reprogramming the FPGA. Hard reset driven by software will get added to the DMA CSR in the future.
