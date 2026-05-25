@@ -69,3 +69,19 @@ MSIX table is connected to BAR[0] at offset 0x000
 6+| ... 
 | 0x0F0   | MSIX_ADDR_LO | MSIX_ADDR_HI | MSIX_DATA | MSIX_MASK | External interrupt 7
 |===
+
+=== DMA task generation
+
+DMA task generation I/O is connected to BAR[2] at offset 0x1000. To generate DMA tasks, a 64-write to a certain address with certain information should be performed:
+
+* DMA channel N write:
+- A 64-bit write operation should be performed;
+- Address should be equal to `(N << 4) | 0x0`;
+- Data should be as follows: `(Bytecount of transaction) << 32 | (Address offset of transaction)`. 
+
+* DMA channel N read:
+- A 64-bit write operation should be performed;
+- Address should be equal to `(N << 4) | 0x8`;
+- Data should be as follows: `(Bytecount of transaction) << 32 | (Address offset of transaction)`.
+
+Warning! Make sure that bit-width of bytecount and offset values should be less than `DMA_BYTES_WIDTH` and `DMA_OFFFSET_WIDTH` respectively. Also check that bytecount+offset isn't out of bounds of the buffer, because DMA doesn't check this internally.
