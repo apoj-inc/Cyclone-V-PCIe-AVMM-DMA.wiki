@@ -5,7 +5,7 @@
 [cols="1,1,1,1,1,1"]
 |===
 | Parameter         | Type                    | Description                                            | Min | Max | Note
-| DMA_CHANNEL_COUNT | int                     | Number of DMA channels                                 | 1   | 16  |
+| DMA_CHANNEL_COUNT | int                     | Number of DMA channels                                 | 1   | 8   | You can use up to 16, but it is strongly recommended to use 8 or lower because of timing closure issues
 6+|
 | DMA_BYTES_WIDTH   | int                     | Bit-width of DMA task's bytecount                      | 1   | 22  |
 | DMA_OFFFSET_WIDTH | int                     | Bit-width of DMA task's address offset                 | 1   | 22  |
