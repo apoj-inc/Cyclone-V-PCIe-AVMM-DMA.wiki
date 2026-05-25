@@ -4,7 +4,7 @@ Following register map description is for an 8-channel DMA controller. For lower
 
 === DMA CSR
 
-DMA CSR is connected to BAR[2] at 0x0000-0x0FFF
+DMA CSR is connected to BAR[2] at 0x0000-0x0FFF. It should be accessed exclusively using 32-bit read/write operations.
 
 ==== Register map layout
 |===
@@ -92,10 +92,25 @@ WARNING: Check that `bytecount+offset` isn't out of bounds of the DMA buffer, be
 
 External CSR is connected to BAR[2] at 0x2000-0x2FFF. Behaviour is completely user-defined
 
-WARNING: If external CSR is not verified, transactions to it should be performed at your own risk. If AVMM-slave implementation in the external CSR contains errors, then transactions to it can lead to a kernel lockup, which can be resolved only by hard reset, potentially losing data or corrupting the OS. If there's no external CSR or AVMM plug in its place, then under no circumstances perform transactions to it.
+WARNING: If external CSR is not verified, transactions to it should be performed at your own risk. If AVMM-slave implementation in the external CSR contains errors, then transactions to it can lead to a kernel lockup, which can be resolved only by hard reset, potentially losing data or corrupting the OS. If there's no external CSR or AVMM plug in its place, then under no circumstances perform transactions to it as it can lead to a kernel lockup.
 
 === Forbidden zone
 
 Forbidden zone is at BAR[2] 0x3000-0x3FFF.
 
-WARNING: Under no circumstances perform transactions to it.
+WARNING: Under no circumstances perform transactions to it as it will lead to a kernel lockup.
+
+== DMA controller programming sequence
+
+* Determine DMA_CHANNEL_COUNT by reading a 32-bit word from DMA CSR at address 0x0 (BAR[2] @ 0x0000). DMA_CHANNEL_COUNT is located at [15:0] slice of read data;
+* Register MSIXs for all DMA channels by writing to the MSIX table. If the host uses an OS, then writing to the MSIX table is of no concern, as it's automatically performed when a special function is called (for example, `pci_alloc_irq_vectors` in Linux). Number of interrupts is DMA_CHANNEL_COUNT*2;
+* After allocating DMA_CHANNEL_COUNT number of DMA buffers, write starting addresses of buffers into DMA CSR. It should be done manually:
+1. Read a 32-bit word from DMA CSR at address 0x0 (BAR[2] @ 0x0000). Offset of DMA channel 0 structure is located at [31:16] slice of read data. Let's call it `struct_offset`;
+2. Write lower 32 bits of the DMA buffer starting address to DMA CSR by writing 32-bit data to address `struct_offset` + 0x04 (BAR[2] @ `struct_offset` + 0x04);
+3. Write lower 32 bits of the DMA buffer starting address to DMA CSR by writing 32-bit data to address `struct_offset` + 0x08 (BAR[2] @ `struct_offset` + 0x08);
+4. Read a 32-bit word from DMA CSR at address `struct_offset` (BAR[2] @ `struct_offset`). Read data is offset of DMA channel 1 structure and is the new `struct_offset`;
+5. If the new `struct_offset` is 0, this means that all DMA channels are initialized. Otherwise repeat from step 2.
+
+After doing all this, DMA channel is ready for operation and performing DMA tasks.
+
+WARNING: When using the DMA controller, design and use your system in a way, that DMAWR-FIFO is read from and DMARD-FIFO is written to from the other end, otherwise DMA controller will get stuck and require reprogramming the FPGA. Hard reset driven by software will get added to the DMA CSR in the future.
