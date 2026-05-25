@@ -1,5 +1,7 @@
 == Operation overview
 
+=== Device initialization
+
 After registering itself, the DMA driver enables PCIe device, requests BAR[0] and BAR[2], gets their base addresses and sizes and then remaps them to memory using `ioremap()`.
 [source,c]
 ```
@@ -105,4 +107,98 @@ for (int i = dma_channel_count; i < dma_channel_count*2; i++) {
     
     err_index = i + 1;
 }
+```
+
+Then a contiguous DMA buffer is allocated for each DMA channel and their starting addresses are written to the DMA CSR.
+[source,c]
+```
+// DMA address mask setup
+err = dma_set_mask_and_coherent(&(pdev->dev), DMA_BIT_MASK(64));
+if (err) {
+    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to set DMA mask\n");
+    goto msi_free;
+}
+
+// Allocate DMA buffers
+uint32_t next_struct_addr = (ioread32(bar2_ptr) & 0xFFFF0000) >> 16;
+printk(KERN_INFO "hdlnocgen_c5p_driver: Channel 0 struct addr is 0x%x\n", next_struct_addr);
+for (int i = 0; i < dma_channel_count; i++) {
+    cpu_addr[i] = dma_alloc_coherent(&(pdev->dev), DMA_BUFFER_SIZE, &(dma_handle[i]), GFP_KERNEL);
+    if (!cpu_addr[i]) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to allocate %llu bytes for DMA buffer channel %d\n", (uint64_t)DMA_BUFFER_SIZE, i);
+        err = ENOENT;
+        goto free_dma;
+    }
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Created %d bytes of dma bytes. Channel - %d, CPU addr - 0x%p, DMA addr - 0x%llx\n", DMA_BUFFER_SIZE, i, cpu_addr[i], dma_handle[i]);
+    iowrite32(dma_handle[i], bar2_ptr + next_struct_addr + 4);
+    iowrite32(dma_handle[i] >> 32, bar2_ptr + next_struct_addr + 8);
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Wrote DMA addr for channel %d\n", i);
+    next_struct_addr = ioread32(bar2_ptr + next_struct_addr);
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Channel %d struct addr is 0x%x\n", i+1, next_struct_addr);
+    err_index = i + 1;
+}
+```
+
+Then chrdev files are created, which creates an API between the driver and userspace applications.
+[source,c]
+```
+// Driver device setup
+err = alloc_chrdev_region(&driver_dev_nr, 0, MINORMASK + 1, "hdlnocgen_c5p_cdev"); // get major and minor numbers allocated
+if (err) {
+    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to reserve major and minor numbers\n");
+    goto free_dma;
+}
+cdev_init(&driver_cdev, &fops);
+driver_cdev.owner = THIS_MODULE;
+
+err = cdev_add(&driver_cdev, driver_dev_nr, MINORMASK + 1);
+if (err) {
+    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to create cdev\n");
+    goto free_driver_dev_nr;
+}
+printk(KERN_INFO "hdlnocgen_c5p_driver: Registered cdev with Major %d starting with Minor %d\n", MAJOR(driver_dev_nr), MINOR(driver_dev_nr)); // register cdev under these numbers
+
+driver_class = class_create("hdlnocgen_c5p_class");
+if (!driver_class) {
+    printk(KERN_ERR "hdlnocgen_c5p_driver: Could not create class hdlnocgen_c5p_class\n");
+    err = -ENOMEM;
+    goto delete_driver_cdev;
+}
+driver_class->devnode = hdlnocgen_devnode;
+printk(KERN_INFO "hdlnocgen_c5p_driver: Created class hdlnocgen_c5p_class\n");
+
+for (int i = 0; i < dma_channel_count; i++) {
+    if (!device_create(driver_class, &(pdev->dev), driver_dev_nr+i, NULL, "hdlnocgen_c5p%d", i)) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Could not create device file hdlnocgen_c5p%d\n", i);
+        err = -ENOMEM;
+        goto destroy_device_file;
+    }
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Created device file hdlnocgen_c5p%d\n", i); // register cdev under these numbers
+
+    err_index = i + 1;
+}
+
+if (!device_create(driver_class, &(pdev->dev), driver_dev_nr+dma_channel_count, NULL, "hdlnocgen_c5p_user_irq")) {
+    printk(KERN_ERR "hdlnocgen_c5p_driver: Could not create device file hdlnocgen_c5p_user_irq\n");
+    err = -ENOMEM;
+    goto destroy_device_file;
+}
+printk(KERN_INFO "hdlnocgen_c5p_driver: Created device file hdlnocgen_c5p_user_irq\n");
+
+if (!device_create(driver_class, &(pdev->dev), driver_dev_nr+dma_channel_count+1, NULL, "hdlnocgen_c5p_env_csr")) {
+    printk(KERN_ERR "hdlnocgen_c5p_driver: Could not create device file hdlnocgen_c5p_env_csr\n");
+    err = -ENOMEM;
+    goto destroy_user_irq_file;
+}
+printk(KERN_INFO "hdlnocgen_c5p_driver: Created device file hdlnocgen_c5p_env_csr\n");
+```
+
+At the end of device initialization the PCIe device is set as a bus master.
+[source,c]
+```
+// Set PCIe as master
+pci_set_master(pdev);
+printk(KERN_INFO "hdlnocgen_c5p_driver: Bus mastered by PCIe device\n");
+
+return 0;
 ```
