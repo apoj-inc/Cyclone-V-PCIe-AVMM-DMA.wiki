@@ -47,5 +47,5 @@ Following register map description is for an 8-channel DMA controller. For lower
 | 0x14   | MAX_RD_LEN      | R    | DMA_RQ_DEPTH[N] * DMA_W_BYTES_REG | Byte-size of DMARD-FIFO
 | 0x18   | TQ_DEPTH        | R    | MAX_TQ_DEPTH                      | Depth of the task queue (same for all channel because there's one task queue)
 | 0x1C   | WDATA_CONUT     | R    | 0x00000000                        | Number of entries in DMAWR-FIFO
-| 0x20   | RDATA_FREE      | R    | DMA_RQ_DEPTH                      | Number of free spaces in DMARD-FIFO
+| 0x20   | RDATA_FREE      | R    | DMA_RQ_DEPTH[N]                   | Number of free spaces in DMARD-FIFO
 |===
