@@ -16,7 +16,14 @@ image::https://github.com/user-attachments/assets/5007cb0c-2a0c-4840-a199-a93dc0
 - Arrows, connected to DMA data movers, signify incoming handshake DMAWR-FIFO interface with data count signal from FIFO and outgoing handshake DMARD-FIFO interface with free spaces signal coming from FIFO;
 - Arrows, connected to the external interrupt controller, signify IRQ wires, which are regular wires akin to legacy-style interrupts.
 * Ports on the left of the DMA controller serve as an interface between DMA controller and a PCIe Hard-IP. All of the ports are Avalon-MM;
-* Ports on the right of the Hard-IP signify TX AVMM slave port for DMA and MSIX transport and BAR[0]+BAR[2] AVMM master ports for memory mapped I/Os;
+* Ports on the right of the Hard-IP signify TX AVMM slave port for DMA and MSIX transport and BAR[0]+BAR[2] AVMM master ports for memory mapped I/Os, which are derived from DMA conrtoller's AVMM interfaces using generated AVMM interconnect;
 * Ports on the left of the Hard-IP signify physical PCIe 2.0 x4 connection to the PC.
 
-Detailed description of modules, which implement all of the DMA controller components will be provided in further sections
+Detailed description of modules, which implement all of the DMA controller components will be provided in further sections. Following is a high-level description of inner workings of the DMA controller.
+
+=== Operation overview
+
+When using a DMA channel, it is assumed that there is a DMA buffer allocated in host's memory, which is to be DMA-ed. After initialization DMA CSR should contain starting addresses of DMA buffers for each DMA channel and MSIX table should contain addresses and data for each pair of interrupts for each DMA channel. To perform a DMA transfer, a host performs an I/O write through BAR[2] on a specific address in range [0x1000, 0x1FFF], which commands the task generator to generate a DMA task and place it into the FIFO for DMA tasks. DMA data movers receive DMA tasks according to which DMA channel the task was assigned to. Depending on whether the DMA task is `read` or `write`, the behaviour is as follows:
+
+* DMA read operation (read data from host): if there's enough free spaces in the DMARD-FIFO, DMA data mover creates a burst read transaction, which is sent to the Hard-IP through TX. Data read from TX is put into the DMARD-FIFO. Burst requests are repeated until all necessary data is read. Because of the ability to pipeline read transactions, every DMARD-FIFO free space count check is corrected for the amount of data that is already requested but not yet received;
+* DMA write operation (write data to host): if there's enough data in the DMAWR-FIFO, DMA data mover creates a burst write transaction, which is sent to the Hard-IP through TX along with the data to be written. Burst writes repeated until all necessary data is written.
