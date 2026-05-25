@@ -1,6 +1,6 @@
 == Operation overview
 
-After registering itself, the DMA driver enables memory and requests BAR[0] and BAR[2], gets their base addresses and sizes and then remaps them to memory using `ioremap()`.
+After registering itself, the DMA driver enables PCIe device, requests BAR[0] and BAR[2], gets their base addresses and sizes and then remaps them to memory using `ioremap()`.
 [source,c]
 ```
 // PCIe memory enable
@@ -9,6 +9,7 @@ if (err) {
     printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to enable PCIe device's memory\n");
     goto pci_release_bar2;
 }
+
 
 // PCIe device BAR[0] req
 err = pci_request_region(pdev, 0, DRIVER_NAME);
@@ -52,3 +53,56 @@ if (!bar2_ptr) {
 }
 ```
 
+After this it reads 32-bit data from BAR[2] @ 0x0000, where the [15:0] slice of read data contains a number of DMA channels in the controller (self-discovery).
+[source,c]
+```
+printk(KERN_INFO "hdlnocgen_c5p_driver: Extracting configuration info...\n");
+dma_channel_count = ioread32(bar2_ptr) & 0xFFFF;
+printk(KERN_INFO "hdlnocgen_c5p_driver: Extracting done. This DMA has %hu channels\n", dma_channel_count);
+```
+
+Then the driver allocates `dma_channel_count` MSIX interrupts for DMA interrupts and `dma_channel_count` MSIX interrupts for external interrupts and registers handlers on all of them.
+[source,c]
+```
+// Register MSIs
+printk(KERN_INFO "hdlnocgen_c5p_driver: Allocating %hu DMA and %hu user interrupts\n", dma_channel_count, dma_channel_count);
+err = pci_alloc_irq_vectors(pdev, dma_channel_count*2, dma_channel_count*2, PCI_IRQ_MSIX);
+if (err < 0) {
+    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to register PCIe interrupts\n");
+    goto unmap_bar2;
+}
+else if (err != dma_channel_count*2) {
+    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to allocate PCIe interrupts - %hu interrupts required, but %d alocated\n", dma_channel_count*2, err);
+    goto msi_free;
+}
+printk(KERN_INFO "hdlnocgen_c5p_driver: Allocated %d interrupts using MSIXs\n", err);
+
+// Register DMA IRQ handlers
+for (int i = 0; i < dma_channel_count; i++) {
+    // Set IRQ handler
+    dma_irq_index[i] = pci_irq_vector(pdev, i);
+    printk(KERN_INFO "hdlnocgen_c5p_driver: DMA IRQ for channel %d is %d\n", i, dma_irq_index[i]);
+    err = request_irq(dma_irq_index[i], dma_finish, IRQF_TRIGGER_RISING, DRIVER_NAME, NULL);
+    if (err) {
+        printk(KERN_INFO "hdlnocgen_c5p_driver: Failed to register DMA IRQ handler for channel %d\n", i);
+        goto unregister_irq;
+    }
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Registered IRQ handler for DMA channel %d\n", i);
+    err_index = i + 1;
+}
+
+// Register user IRQ handlers
+for (int i = dma_channel_count; i < dma_channel_count*2; i++) {
+    // Set IRQ handler
+    user_irq_index[i-dma_channel_count] = pci_irq_vector(pdev, i);
+    printk(KERN_INFO "hdlnocgen_c5p_driver: User IRQ for channel %d is %d\n", i-dma_channel_count, user_irq_index[i-dma_channel_count]);
+    err = request_irq(user_irq_index[i-dma_channel_count], user_msix_pend, IRQF_TRIGGER_RISING, DRIVER_NAME, NULL);
+    if (err) {
+        printk(KERN_INFO "hdlnocgen_c5p_driver: Failed to register user IRQ handler for channel %d\n", i-dma_channel_count);
+        goto unregister_user_irq;
+    }
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Registered IRQ handler for user channel %d\n", i-dma_channel_count);
+    
+    err_index = i + 1;
+}
+```
