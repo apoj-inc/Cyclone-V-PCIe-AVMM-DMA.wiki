@@ -1,0 +1,54 @@
+== Operation overview
+
+After registering itself, the DMA driver enables memory and requests BAR[0] and BAR[2], gets their base addresses and sizes and then remaps them to memory using `ioremap()`.
+[source,c]
+```
+// PCIe memory enable
+err = pci_enable_device_mem(pdev);
+if (err) {
+    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to enable PCIe device's memory\n");
+    goto pci_release_bar2;
+}
+
+// PCIe device BAR[0] req
+err = pci_request_region(pdev, 0, DRIVER_NAME);
+if (err) {
+    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to reserve BAR0\n");
+    return err;
+}
+
+// PCIe device BAR[2] req
+err = pci_request_region(pdev, 2, DRIVER_NAME);
+if (err) {
+    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to reserve BAR2\n");
+    goto pci_release_bar0;
+}
+
+
+// Get BAR[0] addresses
+b0_start = pci_resource_start(pdev, 0);
+b0_size = pci_resource_len(pdev, 0);
+printk(KERN_INFO "hdlnocgen_c5p_driver: BAR[0]: 0x%llx-0x%llx\n", b0_start, b0_start + b0_size - 1);
+
+// Get BAR[2] addresses
+b2_start = pci_resource_start(pdev, 2);
+b2_size = pci_resource_len(pdev, 2);
+printk(KERN_INFO "hdlnocgen_c5p_driver: BAR[2]: 0x%llx-0x%llx\n", b2_start, b2_start + b2_size - 1);
+
+
+// Remap BARs to memory
+bar0_ptr = ioremap(b0_start, b0_size);
+if (!bar0_ptr) {
+    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to ioremap BAR[0]...\n");
+    err = -ENOMEM;
+    goto pci_disable;
+}
+
+bar2_ptr = ioremap(b2_start, b2_size);
+if (!bar2_ptr) {
+    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to ioremap BAR[2]...\n");
+    err = -ENOMEM;
+    goto unmap_bar0;
+}
+```
+
