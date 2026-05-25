@@ -4,6 +4,8 @@ Following register map description is for an 8-channel DMA controller. For lower
 
 === DMA CSR
 
+DMA CSR is connected to BAR[2] at offset 0x0000
+
 ==== Register map layout
 |===
 | Address     | Name           | Mode | Default value | Description
