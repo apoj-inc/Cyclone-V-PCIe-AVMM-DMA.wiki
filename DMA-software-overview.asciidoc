@@ -207,3 +207,26 @@ printk(KERN_INFO "hdlnocgen_c5p_driver: Bus mastered by PCIe device\n");
 
 return 0;
 ```
+
+== Userspace application development
+
+Operations on DMA channel 4:
+[source,c]
+```
+dma_fd = open("/dev/hdlnocgen_c5p4", O_RDWR);
+if (dma_fd < 0) {
+    return dma_fd;
+}
+
+char input_str[BUFFER_SIZE];
+char dma_read[BUFFER_SIZE];
+
+/* Initialize input_str */
+
+write(dma_fd, input_str, sizeof(input_str)); // DMA channel 4 read from host
+read(dma_fd, dma_read, sizeof(dma_read));    // DMA channel 4 write to host
+
+/* If DMA echodevice example is used, then daat in dma_read and input_str will be the same */
+```
+
+`input_str` and `dma_read` can be of any type, just make sure that their sizes are aligned to 16 bytes (in the future support for unaligned accesses will be added and this requirement won't be there anymore).
