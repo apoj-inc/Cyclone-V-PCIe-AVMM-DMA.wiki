@@ -10,7 +10,7 @@
 | DMA_BYTES_WIDTH   | int                     | Bit-width of DMA task's bytecount                      | 1   | 22  |
 | DMA_OFFFSET_WIDTH | int                     | Bit-width of DMA task's address offset                 | 1   | 22  |
 6+|
-| DMA_WORD_BYTES    | int [DMA_CHANNEL_COUNT] | Byte-width of a word in DMA interface for each channel | 16  | 16  |
+| DMA_WORD_BYTES    | int [DMA_CHANNEL_COUNT] | Byte-width of a word in DMA interface for each channel | 16  | 16  | Should be equal to TX_DATA_WIDTH/8 (this parameter is an oversight)
 | DMA_WQ_DEPTH      | int [DMA_CHANNEL_COUNT] | Depth of DMAWR FIFO for each channel                   | 1   | -   |
 | DMA_RQ_DEPTH      | int [DMA_CHANNEL_COUNT] | Depth of DMARD FIFO for each channel                   | 1   | -   |
 | DMA_TQ_DEPTH      | int [DMA_CHANNEL_COUNT] | Depth of DMA task FIFO                                 | 1   | -   | All values should be equal (there's a single task FIFO and this parameter is an oversight)
