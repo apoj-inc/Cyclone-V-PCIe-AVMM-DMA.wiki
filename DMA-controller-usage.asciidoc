@@ -12,29 +12,29 @@ DMA CSR is connected to BAR[2] at offset 0x0000
 | 0x000       | INFO_REG       | R    | 0x00400008    | [31:16] - address of DMA channel 0 struct. [15:0] - number of DMA channels
 | 0x004       | TASK_FIFO_FREE | R    | MAX_TQ_DEPTH  | Number of free spaces in the task FIFO
 5+|
-| 0x040       | STRUCT_1_PTR   | R    | 0x00000080    | Address of DMA channel 1 struct
-| 0x044-0x064 | STRUCT_0_REGS  | -    | -             | DMA channel 0 struct
+| 0x040       | STRUCT_1_PTR   | R    | 0x00000080    | Address of DMA channel 1 struct, start of DMA channel 0 struct
+| 0x044-0x064 | STRUCT_0_REGS  | -    | -             | DMA channel 0 struct registers
 5+|
-| 0x080       | STRUCT_2_PTR   | R    | 0x000000C0    | Address of DMA channel 2 struct
-| 0x084-0x0A4 | STRUCT_1_REGS  | -    | -             | DMA channel 1 struct
+| 0x080       | STRUCT_2_PTR   | R    | 0x000000C0    | Address of DMA channel 2 struct, start of DMA channel 1 struct
+| 0x084-0x0A4 | STRUCT_1_REGS  | -    | -             | DMA channel 1 struct registers
 5+|
-| 0x0C0       | STRUCT_3_PTR   | R    | 0x00000100    | Address of DMA channel 3 struct
-| 0x0C4-0x0E4 | STRUCT_2_REGS  | -    | -             | DMA channel 2 struct
+| 0x0C0       | STRUCT_3_PTR   | R    | 0x00000100    | Address of DMA channel 3 struct, start of DMA channel 2 struct
+| 0x0C4-0x0E4 | STRUCT_2_REGS  | -    | -             | DMA channel 2 struct registers
 5+|
-| 0x100       | STRUCT_4_PTR   | R    | 0x00000140    | Address of DMA channel 4 struct
-| 0x104-0x124 | STRUCT_3_REGS  | -    | -             | DMA channel 3 struct
+| 0x100       | STRUCT_4_PTR   | R    | 0x00000140    | Address of DMA channel 4 struct, start of DMA channel 3 struct
+| 0x104-0x124 | STRUCT_3_REGS  | -    | -             | DMA channel 3 struct registers
 5+|
-| 0x140       | STRUCT_5_PTR   | R    | 0x00000180    | Address of DMA channel 5 struct
-| 0x144-0x164 | STRUCT_4_REGS  | -    | -             | DMA channel 4 struct
+| 0x140       | STRUCT_5_PTR   | R    | 0x00000180    | Address of DMA channel 5 struct, start of DMA channel 4 struct
+| 0x144-0x164 | STRUCT_4_REGS  | -    | -             | DMA channel 4 struct registers
 5+|
-| 0x180       | STRUCT_6_PTR   | R    | 0x000001C0    | Address of DMA channel 6 struct
-| 0x184-0x1A4 | STRUCT_5_REGS  | -    | -             | DMA channel 5 struct
+| 0x180       | STRUCT_6_PTR   | R    | 0x000001C0    | Address of DMA channel 6 struct, start of DMA channel 5 struct
+| 0x184-0x1A4 | STRUCT_5_REGS  | -    | -             | DMA channel 5 struct registers
 5+|
-| 0x1C0       | STRUCT_7_PTR   | R    | 0x00000200    | Address of DMA channel 7 struct
-| 0x1C4-0x1E4 | STRUCT_6_REGS  | -    | -             | DMA channel 6 struct
+| 0x1C0       | STRUCT_7_PTR   | R    | 0x00000200    | Address of DMA channel 7 struct, start of DMA channel 6 struct
+| 0x1C4-0x1E4 | STRUCT_6_REGS  | -    | -             | DMA channel 6 struct registers
 5+|
-| 0x200       | STRUCT_8_PTR   | R    | 0x00000000    | Address of DMA channel 8 struct (non-existent)
-| 0x204-0x224 | STRUCT_7_REGS  | -    | -             | DMA channel 7 struct
+| 0x200       | STRUCT_8_PTR   | R    | 0x00000000    | Address of DMA channel 8 struct, start of DMA channel 7 struct (non-existent)
+| 0x204-0x224 | STRUCT_7_REGS  | -    | -             | DMA channel 7 struct registers
 |===
 
 ==== DMA channel N structure layout
