@@ -13,11 +13,10 @@
 | DMA_WORD_BYTES    | int [DMA_CHANNEL_COUNT] | Byte-width of a word in DMA interface for each channel | 16  | 16  | Should be equal to TX_DATA_WIDTH/8 (this parameter is an oversight)
 | DMA_WQ_DEPTH      | int [DMA_CHANNEL_COUNT] | Depth of DMAWR FIFO for each channel                   | 1   | -   |
 | DMA_RQ_DEPTH      | int [DMA_CHANNEL_COUNT] | Depth of DMARD FIFO for each channel                   | 1   | -   |
-| DMA_TQ_DEPTH      | int [DMA_CHANNEL_COUNT] | Depth of DMA task FIFO                                 | 1   | -   | All values should be equal (there's a single task FIFO and this parameter is an oversight)
+| DMA_TQ_DEPTH      | int                     | Depth of both DMARD and DMAWR task FIFOs               | 1   | -   |
 6+|
 | MAX_WQ_DEPTH      | int                     | Maximum depth of DMAWR FIFOs                           | 1   | -   | Should be equal to max(DMA_WQ_DEPTH)
 | MAX_RQ_DEPTH      | int                     | Maximum depth of DMARD FIFOs                           | 1   | -   | Should be equal to max(DMA_RQ_DEPTH)
-| MAX_TQ_DEPTH      | int                     | Maximum depth of DMA task FIFO                         | 1   | -   | Should be equal to max(DMA_TQ_DEPTH) (this parameter is an oversight)
 6+|
 | BAR_DATA_WIDTH    | int                     | Bit-width of data channels of AVMM slave interfaces    | 128 | 128 |
 | BAR_ADDR_WIDTH    | int                     | Bit-width of address of AVMM slave interfaces          | 12  | 12  |
