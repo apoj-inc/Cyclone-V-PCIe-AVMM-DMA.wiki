@@ -12,7 +12,7 @@ DMA CSR is connected to BAR[2] at 0x0000-0x0FFF. It should be accessed exclusive
 | 0x000       | INFO_REG        | R    | 0x00200008    | [31:16] - address of DMA channel 0 struct. [15:0] - number of DMA channels
 | 0x004       | DMAWR_TASK_FREE | R    | DMA_TQ_DEPTH  | Number of free spaces in the DMAWR task FIFO
 | 0x008       | DMARD_TASK_FREE | R    | DMA_TQ_DEPTH  | Number of free spaces in the DMARD task FIFO
-| 0x00C       | DMA_RESET       | RW   | 0x11111111    | By writing '0 all of DMA components will reset except for the DMA CSR and MSIX table
+| 0x00C       | DMA_RESET       | RW   | 0xFFFFFFFF    | By writing '0 all of DMA components will reset except for the DMA CSR and MSIX table
 5+|
 | 0x040       | STRUCT_1_PTR    | R    | 0x00000040    | Address of DMA channel 1 struct, start of DMA channel 0 struct
 | 0x044-0x064 | STRUCT_0_REGS   | -    | -             | Rest of DMA channel 0 struct registers
