@@ -245,6 +245,8 @@ static ssize_t read_from_pci(struct file *filp, char __user *user_buf, size_t le
 }
 ```
 
+Current architecture lacks the ability to discern read transactions from write transactions on the MSIX alone, because the DMA controller uses the same IRQ for both operation types. To mitigate this, each DMA channel should be equipped with an additional status register, which shows info about the last performed DMA operation, but it is not yet implemented in this DMA controller. Theoretically, this DMA controller can perform DMA transactions and collect DMA tasks simultaneously (hence two task FIFOs), so it should be possible to write to DMA chrdev and read from DMA chrdev from different threads, but current implementation doesn't allow for discerning, which transactions have finished, so this is in development.
+
 == Userspace application development
 
 === DMA operations
