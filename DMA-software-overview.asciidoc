@@ -208,6 +208,43 @@ printk(KERN_INFO "hdlnocgen_c5p_driver: Bus mastered by PCIe device\n");
 return 0;
 ```
 
+Since every DMA transaction ends in an MSIX, functions, provided to the `fops` structure, which implement chrdev read and write operations, should wait for interrupt and then handle it after it's asserted. Here's how it's done in DMA read from periphery:
+[source,c]
+```
+DECLARE_WAIT_QUEUE_HEAD(dma_wq); // Wait queue declaration
+
+...
+
+static irqreturn_t dma_finish(int irq, void *dev) { // Interrupt handler, which was registered in the initialization
+    for (int i = 0; i < dma_channel_count; i++) {
+        if (dma_irq_index[i] == irq) { // Raise the correct flag
+            dma_irq_flags[i] = 1;
+            break;
+        }
+    }
+    wake_up_all(&dma_wq); // Trigger condition checking on all threads sleeping on this wait queue
+    return IRQ_HANDLED;
+}
+
+...
+
+static ssize_t read_from_pci(struct file *filp, char __user *user_buf, size_t len, loff_t *off) { // Read function
+    int channel = MINOR(filp->f_inode->i_rdev); // Determine which DMA channel it is
+    ...
+
+    iowrite64((((uint64_t)len) << 32) | 0, bar2_ptr + 0x1000 + channel*0x10); // Generate DMA task
+
+    uint32_t jiffies = wait_event_interruptible_timeout(dma_wq, dma_irq_flags[channel] == 1, HZ*2); // Wait for the interrupt to be handled
+    if (!jiffies) { // Check for timeout
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Read from DMA channel %d timeout\n", channel);
+        return -1;
+    }
+    dma_irq_flags[channel] = 0; // Remove the flag
+
+    ...
+}
+```
+
 == Userspace application development
 
 === DMA operations
