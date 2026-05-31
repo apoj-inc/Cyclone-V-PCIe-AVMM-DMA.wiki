@@ -101,8 +101,8 @@ WARNING: Under no circumstances perform transactions to it as it will lead to a 
 == DMA controller programming sequence
 
 * Determine DMA_CHANNEL_COUNT by reading a 32-bit word from DMA CSR at address 0x0 (BAR[2] @ 0x0000). DMA_CHANNEL_COUNT is located at [15:0] slice of read data;
-* Register MSIXs for all DMA channels by writing to the MSIX table. If the host uses an OS, then writing to the MSIX table is of no concern, as it's automatically performed when a special function is called (for example, `pci_alloc_irq_vectors` in Linux). Number of interrupts is DMA_CHANNEL_COUNT*2;
-* After allocating DMA_CHANNEL_COUNT number of DMA buffers, write starting addresses of buffers into DMA CSR. It should be done manually:
+* Register MSIXs for all DMA channels by writing to the MSIX table. If the host uses an OS, then writing to the MSIX table is of no concern, as it's automatically performed when a special function is called (for example, `pci_alloc_irq_vectors()` in Linux). Number of interrupts is DMA_CHANNEL_COUNT*2;
+* After allocating DMA_CHANNEL_COUNT number of DMA buffers, write starting addresses of buffers for each channel into DMA CSR. It should be done manually:
 1. Read a 32-bit word from DMA CSR at address 0x0 (BAR[2] @ 0x0000). Offset of DMA channel 0 structure is located at [31:16] slice of read data. Let's call it `struct_offset`;
 2. Write lower 32 bits of the DMA buffer starting address to DMA CSR by writing 32-bit data to address `struct_offset` + 0x04 (BAR[2] @ `struct_offset` + 0x04);
 3. Write lower 32 bits of the DMA buffer starting address to DMA CSR by writing 32-bit data to address `struct_offset` + 0x08 (BAR[2] @ `struct_offset` + 0x08);
