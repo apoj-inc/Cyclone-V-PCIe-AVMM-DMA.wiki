@@ -75,3 +75,5 @@ This module is responsible for generating MSIX messages from both DMA data mover
 | ...            | ...                                     | ...
 | N*3-1          | External IRQ N-1 posedge                | N*2-1
 |===
+
+As you can see, each DMA channel has a single interrupt, and both R and W operation finishing are signalized through it.
