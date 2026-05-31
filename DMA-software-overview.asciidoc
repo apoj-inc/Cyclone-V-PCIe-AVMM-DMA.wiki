@@ -362,6 +362,7 @@ int main () {
     /* If DMA echodevice example is used, then data in dma_read and input_str will be the same */
 }
 ```
+
 `input_str` and `dma_read` can be of any type, just make sure that their sizes are aligned to 16 bytes (in the future support for unaligned accesses will be added and this requirement won't be there anymore).
 
 OK - parallel read and write on channel 0:
