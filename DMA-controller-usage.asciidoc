@@ -22,8 +22,8 @@ DMA CSR is connected to BAR[2] at 0x0000-0x0FFF. It should be accessed exclusive
 5+|
 | ...                         |  ...              | ...  |  ...          |  ... 
 5+|
-| 0x40*N                      | STRUCT_N_PTR      | R    | 0x00000000    | Address of DMA channel 8 struct, start of DMA channel 7 struct (non-existent)
-| (0x40*N+0x4)..(0x40*N+0x24) | STRUCT_(N-1)_REGS | -    | -             | Rest of DMA channel 7 struct registers
+| 0x40*N                      | STRUCT_N_PTR      | R    | 0x00000000    | Address of DMA channel N struct (non-existent), start of DMA channel N-1 struct
+| (0x40*N+0x4)..(0x40*N+0x24) | STRUCT_(N-1)_REGS | -    | -             | Rest of DMA channel N-1 struct registers
 |===
 
 ==== DMA channel N structure layout
