@@ -541,3 +541,5 @@ int main () {
     pwrite(csr_fd, &writedata, 4, (off_t)0xC);
 }
 ```
+
+This resets all DMA modules except for the MSIX-table and the DMA CSR itself. Also sends a reset signal out of the `dma_resetn_o` port, so everything reset by it will get reset
