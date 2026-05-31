@@ -84,7 +84,7 @@ NOTE: Make sure that bit-width of bytecount and offset values are less than `DMA
 
 WARNING: Check that `bytecount+offset` isn't out of bounds of the DMA buffer, because DMA doesn't check this internally. If such mistake is commited, DMA controller will write in memory, which belongs to other tasks and processes, potentially crashing the OS.
 
-WARNING: Keep track of the number of tasks generated at one moment. The DMA can collect `DMA_TQ_DEPTH` of write operations and the same amount of read operations. If the task FIFO is already full upon task generation, the kernel will lock up because iowrite32() will never finish as the deadlock is created. In future revisions of the DMA engine task requests to an overflown task FIFO will be dropped along with generating an IRQ for it to mitigate this issue.
+WARNING: Keep track of the number of tasks generated at one moment. The DMA can collect `DMA_TQ_DEPTH` of write operations and the same amount of read operations. If the task FIFO is already full upon task generation, the kernel will lock up because `iowrite64()` will never finish as the deadlock is created. In future revisions of the DMA engine task requests to an overflown task FIFO will be dropped along with generating an IRQ for it to mitigate this issue.
 
 === External CSR
 
