@@ -35,7 +35,7 @@ When using a DMA channel, it is assumed that there is a DMA buffer allocated in 
 
 ==== MSIX table/PBA
 
-This is an MSIX configuration register, which is mapped to BAR[0] @ 0x000-0xFFF. Its registers should have MSIX mask, data an addr written into them for each registered MSIX interrupt. It is constructed according to the PCIe spec and its structure will be discussed in the `DMA controller usage` section.
+This is an MSIX configuration register, which is mapped to BAR[0] @ 0x000-0xFFF. Its registers should have MSIX mask, data an addr written into them for each registered MSIX interrupt. It is constructed according to the PCIe spec and supports `DMA_CHANNEL_COUNT*2` MSIXs. Its structure will be discussed in the `DMA controller usage` section.
 
 ==== DMA CSR
 
@@ -44,3 +44,34 @@ This is a register file mapped to BAR[2] @ 0x0000-0x0FFF for configuring DMA and
 ==== Task generator
 
 This is a module, which receives transaction commands from the host through BAR[2] @ 0x1000-0x1FFF. By writing specific data into specific address, an R/W DMA task to a specific channel will be generated. The specifics will be discussed in the `DMA controller usage` section.
+
+==== Task transport
+
+This module is responsible for transporting generated tasks to DMA data movers. It contains independent DMARD task and DMAWR task FIFOs for collecting tasks. Each DMA mover has an independent set of registers in front of them, which lock incoming R and W tasks from FIFOs independently. Each R/W pair of registers is arbitrated in a non-blocking way, which mitigates deadlocks caused by requesting a W operation before an R operation. Its structure is illustrated in the image above.
+
+=== DMA data mover
+
+This module is responsible for transporting data from PCIe TX to DMARD FIFO and from DMAWR FIFO to PCIe TX. Upon receiving a DMA task from the Task generator through the Task transport, a DMA data mover checks DMARD FIFO free space count for DMA read from host operation or DMAWR FIFO data count for DMA write to host operation. The checking is done for host's safety, because it ensures that any initiated burst will be finished if FIFOs work correctly. If there's enough data/free spaces to perform a DMA burst, it is initiated. A single DMA task may require multiple bursts until all the data is written/read.
+
+==== DMA interrupt controller (DMIC)
+
+This module is responsible for generating MSIX messages from both DMA data mover IRQs and external IRQs. Number of incoming IRQs is parametrized, let it be equal to N. Then there are N incoming IRQ wires and N sets of `MSIX mask + data + address` ports. Assertion of IRQ[n] generates a transaction, which sends `MSIX data`[n] to `MSIX address`[n] if `MSIX mask`[n] is 0 (interrupt is unmasked). DMIC is posedge-sensitive to incoming IRQ wires. Structure of the DMIC is illustrated in the image above. In this DMA controller `MSIX mask + data + address` is provided by the MSIX-table and IRQ sources come from DMA data movers and external IRQ wires. For an N-channel DMA controller IRQ causes are mapped to MSIX-table rows in a following way:
+
+[cols="1,1,1"]
+|===
+| IRQ wire index | IRQ cause                               | MSIX-table row
+| 0              | DMA write to host channel 0 finished    | 0
+| 1              | DMA write to host channel 1 finished    | 1
+| ...            | ...                                     | ...
+| N-1            | DMA write to host channel N-1 finished  | N-1
+3+|
+| N              | DMA read to host channel N   finished   | 0
+| N+1            | DMA read to host channel N+1 finished   | 1
+| ...            | ...                                     | ...
+| N*2-1          | DMA read to host channel N*2-1 finished | N-1
+3+|
+| N*2            | External IRQ 0 posedge                  | N
+| N*2+1          | External IRQ 1 posedge                  | N+1
+| ...            | ...                                     | ...
+| N*3-1          | External IRQ N-1 posedge                | N*2-1
+|===
