@@ -5,137 +5,158 @@
 After registering itself, the DMA driver enables PCIe device, requests BAR[0] and BAR[2], gets their base addresses and sizes and then remaps them to memory using `ioremap()`.
 [source,c]
 ```
-// PCIe memory enable
-err = pci_enable_device_mem(pdev);
-if (err) {
-    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to enable PCIe device's memory\n");
-    goto pci_release_bar2;
-}
+static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id *ent) {
+...
+    // PCIe memory enable
+    err = pci_enable_device_mem(pdev);
+    if (err) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to enable PCIe device's memory\n");
+        goto pci_release_bar2;
+    }
 
+    // PCIe device BAR[0] req
+    err = pci_request_region(pdev, 0, DRIVER_NAME);
+    if (err) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to reserve BAR0\n");
+        return err;
+    }
+    // PCIe device BAR[2] req
+    err = pci_request_region(pdev, 2, DRIVER_NAME);
+    if (err) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to reserve BAR2\n");
+        goto pci_release_bar0;
+    }
 
-// PCIe device BAR[0] req
-err = pci_request_region(pdev, 0, DRIVER_NAME);
-if (err) {
-    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to reserve BAR0\n");
-    return err;
-}
+    // Get BAR[0] addresses
+    b0_start = pci_resource_start(pdev, 0);
+    b0_size = pci_resource_len(pdev, 0);
+    printk(KERN_INFO "hdlnocgen_c5p_driver: BAR[0]: 0x%llx-0x%llx\n", b0_start, b0_start + b0_size - 1);
+    // Get BAR[2] addresses
+    b2_start = pci_resource_start(pdev, 2);
+    b2_size = pci_resource_len(pdev, 2);
+    printk(KERN_INFO "hdlnocgen_c5p_driver: BAR[2]: 0x%llx-0x%llx\n", b2_start, b2_start + b2_size - 1);
 
-// PCIe device BAR[2] req
-err = pci_request_region(pdev, 2, DRIVER_NAME);
-if (err) {
-    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to reserve BAR2\n");
-    goto pci_release_bar0;
-}
-
-
-// Get BAR[0] addresses
-b0_start = pci_resource_start(pdev, 0);
-b0_size = pci_resource_len(pdev, 0);
-printk(KERN_INFO "hdlnocgen_c5p_driver: BAR[0]: 0x%llx-0x%llx\n", b0_start, b0_start + b0_size - 1);
-
-// Get BAR[2] addresses
-b2_start = pci_resource_start(pdev, 2);
-b2_size = pci_resource_len(pdev, 2);
-printk(KERN_INFO "hdlnocgen_c5p_driver: BAR[2]: 0x%llx-0x%llx\n", b2_start, b2_start + b2_size - 1);
-
-
-// Remap BARs to memory
-bar0_ptr = ioremap(b0_start, b0_size);
-if (!bar0_ptr) {
-    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to ioremap BAR[0]...\n");
-    err = -ENOMEM;
-    goto pci_disable;
-}
-
-bar2_ptr = ioremap(b2_start, b2_size);
-if (!bar2_ptr) {
-    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to ioremap BAR[2]...\n");
-    err = -ENOMEM;
-    goto unmap_bar0;
+    // Remap BARs to memory
+    bar0_ptr = ioremap(b0_start, b0_size);
+    if (!bar0_ptr) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to ioremap BAR[0]...\n");
+        err = -ENOMEM;
+        goto pci_disable;
+    }
+    bar2_ptr = ioremap(b2_start, b2_size);
+    if (!bar2_ptr) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to ioremap BAR[2]...\n");
+        err = -ENOMEM;
+        goto unmap_bar0;
+    }
+...
 }
 ```
 
 After this it reads 32-bit data from BAR[2] @ 0x0000, where the [15:0] slice of read data contains a number of DMA channels in the controller (self-discovery).
 [source,c]
 ```
-printk(KERN_INFO "hdlnocgen_c5p_driver: Extracting configuration info...\n");
-dma_channel_count = ioread32(bar2_ptr) & 0xFFFF;
-printk(KERN_INFO "hdlnocgen_c5p_driver: Extracting done. This DMA has %hu channels\n", dma_channel_count);
+static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id *ent) {
+...
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Extracting configuration info...\n");
+    dma_channel_count = ioread32(bar2_ptr) & 0xFFFF;
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Extracting done. This DMA has %hu channels\n", dma_channel_count);
+...
+}
 ```
 
 Then the driver allocates `dma_channel_count` MSIX interrupts for DMA interrupts and `dma_channel_count` MSIX interrupts for external interrupts and registers handlers on all of them.
 [source,c]
 ```
-// Register MSIs
-printk(KERN_INFO "hdlnocgen_c5p_driver: Allocating %hu DMA and %hu user interrupts\n", dma_channel_count, dma_channel_count);
-err = pci_alloc_irq_vectors(pdev, dma_channel_count*2, dma_channel_count*2, PCI_IRQ_MSIX);
-if (err < 0) {
-    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to register PCIe interrupts\n");
-    goto unmap_bar2;
-}
-else if (err != dma_channel_count*2) {
-    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to allocate PCIe interrupts - %hu interrupts required, but %d alocated\n", dma_channel_count*2, err);
-    goto msi_free;
-}
-printk(KERN_INFO "hdlnocgen_c5p_driver: Allocated %d interrupts using MSIXs\n", err);
-
-// Register DMA IRQ handlers
-for (int i = 0; i < dma_channel_count; i++) {
-    // Set IRQ handler
-    dma_irq_index[i] = pci_irq_vector(pdev, i);
-    printk(KERN_INFO "hdlnocgen_c5p_driver: DMA IRQ for channel %d is %d\n", i, dma_irq_index[i]);
-    err = request_irq(dma_irq_index[i], dma_finish, IRQF_TRIGGER_RISING, DRIVER_NAME, NULL);
-    if (err) {
-        printk(KERN_INFO "hdlnocgen_c5p_driver: Failed to register DMA IRQ handler for channel %d\n", i);
-        goto unregister_irq;
+static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id *ent) {
+...
+    // Register MSIs
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Allocating %hu DMA and %hu user interrupts\n", dma_channel_count, dma_channel_count);
+    err = pci_alloc_irq_vectors(pdev, dma_channel_count*2, dma_channel_count*2, PCI_IRQ_MSIX);
+    if (err < 0) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to register PCIe interrupts\n");
+        goto unmap_bar2;
     }
-    printk(KERN_INFO "hdlnocgen_c5p_driver: Registered IRQ handler for DMA channel %d\n", i);
-    err_index = i + 1;
-}
-
-// Register user IRQ handlers
-for (int i = dma_channel_count; i < dma_channel_count*2; i++) {
-    // Set IRQ handler
-    user_irq_index[i-dma_channel_count] = pci_irq_vector(pdev, i);
-    printk(KERN_INFO "hdlnocgen_c5p_driver: User IRQ for channel %d is %d\n", i-dma_channel_count, user_irq_index[i-dma_channel_count]);
-    err = request_irq(user_irq_index[i-dma_channel_count], user_msix_pend, IRQF_TRIGGER_RISING, DRIVER_NAME, NULL);
-    if (err) {
-        printk(KERN_INFO "hdlnocgen_c5p_driver: Failed to register user IRQ handler for channel %d\n", i-dma_channel_count);
-        goto unregister_user_irq;
+    else if (err != dma_channel_count*2) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to allocate PCIe interrupts - %hu interrupts required, but %d alocated\n", dma_channel_count*2, err);
+        goto msi_free;
     }
-    printk(KERN_INFO "hdlnocgen_c5p_driver: Registered IRQ handler for user channel %d\n", i-dma_channel_count);
-    
-    err_index = i + 1;
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Allocated %d interrupts using MSIXs\n", err);
+
+    // Register DMA IRQ handlers
+    for (int i = 0; i < dma_channel_count; i++) {
+        // Set IRQ handler
+        dma_irq_index[i] = pci_irq_vector(pdev, i);
+        printk(KERN_INFO "hdlnocgen_c5p_driver: DMA IRQ for channel %d is %d\n", i, dma_irq_index[i]);
+
+        err = request_irq(dma_irq_index[i], dma_finish, IRQF_TRIGGER_RISING, DRIVER_NAME, NULL);
+        if (err) {
+            printk(KERN_INFO "hdlnocgen_c5p_driver: Failed to register DMA IRQ handler for channel %d\n", i);
+            goto unregister_irq;
+        }
+        printk(KERN_INFO "hdlnocgen_c5p_driver: Registered IRQ handler for DMA channel %d\n", i);
+
+        err_index = i + 1;
+    }
+
+    // Register user IRQ handlers
+    for (int i = dma_channel_count; i < dma_channel_count*2; i++) {
+        // Set IRQ handler
+        user_irq_index[i-dma_channel_count] = pci_irq_vector(pdev, i);
+        printk(KERN_INFO "hdlnocgen_c5p_driver: User IRQ for channel %d is %d\n", i-dma_channel_count, user_irq_index[i-dma_channel_count]);
+
+        err = request_irq(user_irq_index[i-dma_channel_count], user_msix_pend, IRQF_TRIGGER_RISING, DRIVER_NAME, NULL);
+        if (err) {
+            printk(KERN_INFO "hdlnocgen_c5p_driver: Failed to register user IRQ handler for channel %d\n", i-dma_channel_count);
+            goto unregister_user_irq;
+        }
+        printk(KERN_INFO "hdlnocgen_c5p_driver: Registered IRQ handler for user channel %d\n", i-dma_channel_count);
+        
+        err_index = i + 1;
+    }
+...
 }
 ```
 
 Then a contiguous DMA buffer is allocated for each DMA channel and their starting addresses are written to the DMA CSR.
 [source,c]
 ```
-// DMA address mask setup
-err = dma_set_mask_and_coherent(&(pdev->dev), DMA_BIT_MASK(64));
-if (err) {
-    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to set DMA mask\n");
-    goto msi_free;
-}
+uint64_t dma_cap_addrs[17] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; // Global var collecting DMA struct addresses
 
-// Allocate DMA buffers
-uint32_t next_struct_addr = (ioread32(bar2_ptr) & 0xFFFF0000) >> 16;
-printk(KERN_INFO "hdlnocgen_c5p_driver: Channel 0 struct addr is 0x%x\n", next_struct_addr);
-for (int i = 0; i < dma_channel_count; i++) {
-    cpu_addr[i] = dma_alloc_coherent(&(pdev->dev), DMA_BUFFER_SIZE, &(dma_handle[i]), GFP_KERNEL);
-    if (!cpu_addr[i]) {
-        printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to allocate %llu bytes for DMA buffer channel %d\n", (uint64_t)DMA_BUFFER_SIZE, i);
-        err = ENOENT;
-        goto free_dma;
+static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id *ent) {
+...
+    // DMA address mask setup
+    err = dma_set_mask_and_coherent(&(pdev->dev), DMA_BIT_MASK(64));
+    if (err) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to set DMA mask\n");
+        goto msi_free;
     }
-    printk(KERN_INFO "hdlnocgen_c5p_driver: Created %d bytes of dma bytes. Channel - %d, CPU addr - 0x%p, DMA addr - 0x%llx\n", DMA_BUFFER_SIZE, i, cpu_addr[i], dma_handle[i]);
-    iowrite32(dma_handle[i], bar2_ptr + next_struct_addr + 4);
-    iowrite32(dma_handle[i] >> 32, bar2_ptr + next_struct_addr + 8);
-    printk(KERN_INFO "hdlnocgen_c5p_driver: Wrote DMA addr for channel %d\n", i);
-    next_struct_addr = ioread32(bar2_ptr + next_struct_addr);
-    printk(KERN_INFO "hdlnocgen_c5p_driver: Channel %d struct addr is 0x%x\n", i+1, next_struct_addr);
-    err_index = i + 1;
+
+    // Allocate DMA buffers
+    uint32_t next_struct_addr = (ioread32(bar2_ptr) & 0xFFFF0000) >> 16;
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Channel 0 struct addr is 0x%x\n", next_struct_addr);
+    dma_cap_addrs[0] = next_struct_addr;
+
+    for (int i = 0; i < dma_channel_count; i++) {
+        cpu_addr[i] = dma_alloc_coherent(&(pdev->dev), DMA_BUFFER_SIZE, &(dma_handle[i]), GFP_KERNEL);
+        if (!cpu_addr[i]) {
+            printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to allocate %llu bytes for DMA buffer channel %d\n", (uint64_t)DMA_BUFFER_SIZE, i);
+            err = ENOENT;
+            goto free_dma;
+        }
+        printk(KERN_INFO "hdlnocgen_c5p_driver: Created %d bytes of dma bytes. Channel - %d, CPU addr - 0x%p, DMA addr - 0x%llx\n", DMA_BUFFER_SIZE, i, cpu_addr[i], dma_handle[i]);
+
+        iowrite32(dma_handle[i], bar2_ptr + next_struct_addr + 4);
+        iowrite32(dma_handle[i] >> 32, bar2_ptr + next_struct_addr + 8);
+        printk(KERN_INFO "hdlnocgen_c5p_driver: Wrote DMA addr for channel %d\n", i);
+
+        next_struct_addr = ioread32(bar2_ptr + next_struct_addr);
+        printk(KERN_INFO "hdlnocgen_c5p_driver: Channel %d struct addr is 0x%x\n", i+1, next_struct_addr);
+        dma_cap_addrs[i+1] = next_struct_addr;
+
+        err_index = i + 1;
+    }
+...
 }
 ```
 
@@ -143,69 +164,83 @@ Then chrdev files are created, which creates an API between the driver and users
 
 * hdlnocgen_c5pN - this file creates an interface for initiating DMA read/write opeartion on DMA channel N;
 * hdlnocgen_c5p_user_irq - this file allows for checking external IRQ status and for clearing asserted external IRQs;
-* hdlnocgen_c5p_env_csr - this file allows for interacting with the external CSR.
+* hdlnocgen_c5p_env_csr - this file allows for interacting with the external CSR;
+* hdlnocgen_c5p_dma_csr - this file allows for interacting with the first four registers of DMA CSR.
 
 [source,c]
 ```
-// Driver device setup
-err = alloc_chrdev_region(&driver_dev_nr, 0, MINORMASK + 1, "hdlnocgen_c5p_cdev"); // get major and minor numbers allocated
-if (err) {
-    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to reserve major and minor numbers\n");
-    goto free_dma;
-}
-cdev_init(&driver_cdev, &fops);
-driver_cdev.owner = THIS_MODULE;
+static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id *ent) {
+...
+    // Driver device setup
+    err = alloc_chrdev_region(&driver_dev_nr, 0, MINORMASK + 1, "hdlnocgen_c5p_cdev"); // get major and minor numbers allocated
+    if (err) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to reserve major and minor numbers\n");
+        goto free_dma;
+    }
+    cdev_init(&driver_cdev, &fops);
+    driver_cdev.owner = THIS_MODULE;
 
-err = cdev_add(&driver_cdev, driver_dev_nr, MINORMASK + 1);
-if (err) {
-    printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to create cdev\n");
-    goto free_driver_dev_nr;
-}
-printk(KERN_INFO "hdlnocgen_c5p_driver: Registered cdev with Major %d starting with Minor %d\n", MAJOR(driver_dev_nr), MINOR(driver_dev_nr)); // register cdev under these numbers
+    err = cdev_add(&driver_cdev, driver_dev_nr, MINORMASK + 1);
+    if (err) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Failed to create cdev\n");
+        goto free_driver_dev_nr;
+    }
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Registered cdev with Major %d starting with Minor %d\n", MAJOR(driver_dev_nr), MINOR(driver_dev_nr)); // register cdev under these numbers
 
-driver_class = class_create("hdlnocgen_c5p_class");
-if (!driver_class) {
-    printk(KERN_ERR "hdlnocgen_c5p_driver: Could not create class hdlnocgen_c5p_class\n");
-    err = -ENOMEM;
-    goto delete_driver_cdev;
-}
-driver_class->devnode = hdlnocgen_devnode;
-printk(KERN_INFO "hdlnocgen_c5p_driver: Created class hdlnocgen_c5p_class\n");
+    driver_class = class_create("hdlnocgen_c5p_class");
+    if (!driver_class) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Could not create class hdlnocgen_c5p_class\n");
+        err = -ENOMEM;
+        goto delete_driver_cdev;
+    }
+    driver_class->devnode = hdlnocgen_devnode;
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Created class hdlnocgen_c5p_class\n");
 
-for (int i = 0; i < dma_channel_count; i++) {
-    if (!device_create(driver_class, &(pdev->dev), driver_dev_nr+i, NULL, "hdlnocgen_c5p%d", i)) {
-        printk(KERN_ERR "hdlnocgen_c5p_driver: Could not create device file hdlnocgen_c5p%d\n", i);
+    for (int i = 0; i < dma_channel_count; i++) {
+        if (!device_create(driver_class, &(pdev->dev), driver_dev_nr+i, NULL, "hdlnocgen_c5p%d", i)) {
+            printk(KERN_ERR "hdlnocgen_c5p_driver: Could not create device file hdlnocgen_c5p%d\n", i);
+            err = -ENOMEM;
+            goto destroy_device_file;
+        }
+        printk(KERN_INFO "hdlnocgen_c5p_driver: Created device file hdlnocgen_c5p%d\n", i); // register cdev under these numbers
+
+        err_index = i + 1;
+    }
+
+    if (!device_create(driver_class, &(pdev->dev), driver_dev_nr+dma_channel_count, NULL, "hdlnocgen_c5p_user_irq")) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Could not create device file hdlnocgen_c5p_user_irq\n");
         err = -ENOMEM;
         goto destroy_device_file;
     }
-    printk(KERN_INFO "hdlnocgen_c5p_driver: Created device file hdlnocgen_c5p%d\n", i); // register cdev under these numbers
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Created device file hdlnocgen_c5p_user_irq\n");
 
-    err_index = i + 1;
-}
+    if (!device_create(driver_class, &(pdev->dev), driver_dev_nr+dma_channel_count+1, NULL, "hdlnocgen_c5p_env_csr")) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Could not create device file hdlnocgen_c5p_env_csr\n");
+        err = -ENOMEM;
+        goto destroy_user_irq_file;
+    }
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Created device file hdlnocgen_c5p_env_csr\n");
 
-if (!device_create(driver_class, &(pdev->dev), driver_dev_nr+dma_channel_count, NULL, "hdlnocgen_c5p_user_irq")) {
-    printk(KERN_ERR "hdlnocgen_c5p_driver: Could not create device file hdlnocgen_c5p_user_irq\n");
-    err = -ENOMEM;
-    goto destroy_device_file;
+    if (!device_create(driver_class, &(pdev->dev), driver_dev_nr+dma_channel_count+2, NULL, "hdlnocgen_c5p_dma_csr")) {
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Could not create device file hdlnocgen_c5p_dma_csr\n");
+        err = -ENOMEM;
+        goto destroy_env_csr_file;
+    }
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Created device file hdlnocgen_c5p_dma_csr\n");
+...
 }
-printk(KERN_INFO "hdlnocgen_c5p_driver: Created device file hdlnocgen_c5p_user_irq\n");
-
-if (!device_create(driver_class, &(pdev->dev), driver_dev_nr+dma_channel_count+1, NULL, "hdlnocgen_c5p_env_csr")) {
-    printk(KERN_ERR "hdlnocgen_c5p_driver: Could not create device file hdlnocgen_c5p_env_csr\n");
-    err = -ENOMEM;
-    goto destroy_user_irq_file;
-}
-printk(KERN_INFO "hdlnocgen_c5p_driver: Created device file hdlnocgen_c5p_env_csr\n");
 ```
 
 At the end of device initialization the PCIe device is set as a bus master.
 [source,c]
 ```
-// Set PCIe as master
-pci_set_master(pdev);
-printk(KERN_INFO "hdlnocgen_c5p_driver: Bus mastered by PCIe device\n");
-
-return 0;
+static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id *ent) {
+...
+    // Set PCIe as master
+    pci_set_master(pdev);
+    printk(KERN_INFO "hdlnocgen_c5p_driver: Bus mastered by PCIe device\n");
+...
+}
 ```
 
 Since every DMA transaction ends in an MSIX, functions, provided to the `fops` structure, which implement chrdev read and write operations, should wait for interrupt and then handle it after it's asserted. Here's how it's done in DMA read from periphery:
@@ -215,14 +250,32 @@ DECLARE_WAIT_QUEUE_HEAD(dma_wq); // Wait queue declaration
 
 ...
 
-static irqreturn_t dma_finish(int irq, void *dev) { // Interrupt handler, which was registered in the initialization
+uint8_t dma_irq_rd_flags[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+uint8_t dma_irq_wr_flags[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+
+...
+
+static irqreturn_t dma_finish(int irq, void *dev) {
+    int irq_index;
+
     for (int i = 0; i < dma_channel_count; i++) {
-        if (dma_irq_index[i] == irq) { // Raise the correct flag
-            dma_irq_flags[i] = 1;
-            break;
+        if (dma_irq_index[i] == irq) {
+            irq_index = i;
         }
     }
-    wake_up_all(&dma_wq); // Trigger condition checking on all threads sleeping on this wait queue
+    uint32_t irq_status = ioread32(bar2_ptr + (dma_cap_addrs[irq_index] + 0x20));
+    if (((irq_status & 0x4) >> 2) == 1) {
+        iowrite32(0x1, bar2_ptr + (dma_cap_addrs[irq_index] + 0x20));
+        dma_irq_rd_flags[irq_index] = 1;
+    }
+    if (((irq_status & 0x8) >> 3) == 1) {
+        iowrite32(0x2, bar2_ptr + (dma_cap_addrs[irq_index] + 0x20));
+        dma_irq_wr_flags[irq_index] = 1;
+    }
+
+    irq_fired += 1;
+
+    wake_up_all(&dma_wq);
     return IRQ_HANDLED;
 }
 
