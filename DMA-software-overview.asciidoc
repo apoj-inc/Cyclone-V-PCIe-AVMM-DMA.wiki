@@ -6,7 +6,7 @@ After registering itself, the DMA driver enables PCIe device, requests BAR[0] an
 [source,c]
 ```
 static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id *ent) {
-...
+    ...
     // PCIe memory enable
     err = pci_enable_device_mem(pdev);
     if (err) {
@@ -49,7 +49,7 @@ static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id 
         err = -ENOMEM;
         goto unmap_bar0;
     }
-...
+    ...
 }
 ```
 
@@ -57,19 +57,25 @@ After this it reads 32-bit data from BAR[2] @ 0x0000, where the [15:0] slice of 
 [source,c]
 ```
 static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id *ent) {
-...
+    ...
     printk(KERN_INFO "hdlnocgen_c5p_driver: Extracting configuration info...\n");
     dma_channel_count = ioread32(bar2_ptr) & 0xFFFF;
     printk(KERN_INFO "hdlnocgen_c5p_driver: Extracting done. This DMA has %hu channels\n", dma_channel_count);
-...
+    ...
 }
 ```
 
 Then the driver allocates `dma_channel_count` MSIX interrupts for DMA interrupts and `dma_channel_count` MSIX interrupts for external interrupts and registers handlers on all of them.
 [source,c]
 ```
-static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id *ent) {
 ...
+
+int dma_irq_index[16] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+
+...
+
+static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id *ent) {
+    ...
     // Register MSIs
     printk(KERN_INFO "hdlnocgen_c5p_driver: Allocating %hu DMA and %hu user interrupts\n", dma_channel_count, dma_channel_count);
     err = pci_alloc_irq_vectors(pdev, dma_channel_count*2, dma_channel_count*2, PCI_IRQ_MSIX);
@@ -114,7 +120,7 @@ static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id 
         
         err_index = i + 1;
     }
-...
+    ...
 }
 ```
 
@@ -124,7 +130,7 @@ Then a contiguous DMA buffer is allocated for each DMA channel and their startin
 uint64_t dma_cap_addrs[17] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}; // Global var collecting DMA struct addresses
 
 static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id *ent) {
-...
+    ...
     // DMA address mask setup
     err = dma_set_mask_and_coherent(&(pdev->dev), DMA_BIT_MASK(64));
     if (err) {
@@ -156,7 +162,7 @@ static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id 
 
         err_index = i + 1;
     }
-...
+    ...
 }
 ```
 
@@ -170,7 +176,7 @@ Then chrdev files are created, which creates an API between the driver and users
 [source,c]
 ```
 static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id *ent) {
-...
+    ...
     // Driver device setup
     err = alloc_chrdev_region(&driver_dev_nr, 0, MINORMASK + 1, "hdlnocgen_c5p_cdev"); // get major and minor numbers allocated
     if (err) {
@@ -227,7 +233,7 @@ static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id 
         goto destroy_env_csr_file;
     }
     printk(KERN_INFO "hdlnocgen_c5p_driver: Created device file hdlnocgen_c5p_dma_csr\n");
-...
+    ...
 }
 ```
 
@@ -235,15 +241,17 @@ At the end of device initialization the PCIe device is set as a bus master.
 [source,c]
 ```
 static int hdlnocgen_dma_probe(struct pci_dev *pdev, const struct pci_device_id *ent) {
-...
+    ...
     // Set PCIe as master
     pci_set_master(pdev);
     printk(KERN_INFO "hdlnocgen_c5p_driver: Bus mastered by PCIe device\n");
-...
+    ...
 }
 ```
 
-Since every DMA transaction ends in an MSIX, functions, provided to the `fops` structure, which implement chrdev read and write operations, should wait for interrupt and then handle it after it's asserted. Here's how it's done in DMA read from periphery:
+=== DMA operation
+
+Since every DMA transaction ends in an MSIX, functions, provided to the `fops` structure, which implement chrdev read and write operations, should wait for interrupt and then finish operations only after the interrupt has been handled by the ISR.
 [source,c]
 ```
 DECLARE_WAIT_QUEUE_HEAD(dma_wq); // Wait queue declaration
@@ -255,27 +263,34 @@ uint8_t dma_irq_wr_flags[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 ...
 
+static struct file_operations fops = {
+	.read = read_from_pci,
+    .write = write_to_pci
+};
+
+...
+
 static irqreturn_t dma_finish(int irq, void *dev) {
     int irq_index;
 
     for (int i = 0; i < dma_channel_count; i++) {
-        if (dma_irq_index[i] == irq) {
+        if (dma_irq_index[i] == irq) { // Determine DMA channel
             irq_index = i;
         }
     }
-    uint32_t irq_status = ioread32(bar2_ptr + (dma_cap_addrs[irq_index] + 0x20));
-    if (((irq_status & 0x4) >> 2) == 1) {
-        iowrite32(0x1, bar2_ptr + (dma_cap_addrs[irq_index] + 0x20));
-        dma_irq_rd_flags[irq_index] = 1;
+    uint32_t irq_status = ioread32(bar2_ptr + (dma_cap_addrs[irq_index] + 0x20)); // Read DMA channel IRQ register
+    if (((irq_status & 0x4) >> 2) == 1) { // DMA read from periphery finished
+        iowrite32(0x1, bar2_ptr + (dma_cap_addrs[irq_index] + 0x20)); // Clear IRQ source
+        dma_irq_rd_flags[irq_index] = 1; // Set the flag
     }
-    if (((irq_status & 0x8) >> 3) == 1) {
-        iowrite32(0x2, bar2_ptr + (dma_cap_addrs[irq_index] + 0x20));
-        dma_irq_wr_flags[irq_index] = 1;
+    if (((irq_status & 0x8) >> 3) == 1) { // DMA write to periphery finished
+        iowrite32(0x2, bar2_ptr + (dma_cap_addrs[irq_index] + 0x20)); // Clear IRQ source
+        dma_irq_wr_flags[irq_index] = 1; // Set the flag
     }
 
     irq_fired += 1;
 
-    wake_up_all(&dma_wq);
+    wake_up_all(&dma_wq); // Wake up awaiting processes
     return IRQ_HANDLED;
 }
 
@@ -285,77 +300,243 @@ static ssize_t read_from_pci(struct file *filp, char __user *user_buf, size_t le
     int channel = MINOR(filp->f_inode->i_rdev); // Determine which DMA channel it is
     ...
 
-    iowrite64((((uint64_t)len) << 32) | 0, bar2_ptr + 0x1000 + channel*0x10); // Generate DMA task
+    iowrite64((((uint64_t)len) << 32) | 0, bar2_ptr + 0x1000 + channel*0x10); // Generate DMA read from periphery/write to host operation
+    //printk(KERN_INFO "hdlnocgen_c5p_driver: Read from DMA channel %d command sent\n", channel);
 
-    uint32_t jiffies = wait_event_interruptible_timeout(dma_wq, dma_irq_flags[channel] == 1, HZ*2); // Wait for the interrupt to be handled
-    if (!jiffies) { // Check for timeout
+    uint32_t jiffies = wait_event_interruptible_timeout(dma_wq, dma_irq_rd_flags[channel] == 1, HZ*2); // Await the flag with 2 second timeout
+    if (!jiffies) { // Timeout happened
         printk(KERN_ERR "hdlnocgen_c5p_driver: Read from DMA channel %d timeout\n", channel);
+        uint32_t irq_status = ioread32(bar2_ptr + (dma_cap_addrs[channel] + 0x20));
+        printk(KERN_ERR "hdlnocgen_c5p_driver: irq status %u\n", irq_status);
+        printk(KERN_ERR "hdlnocgen_c5p_driver: irq fired %u times\n", irq_fired);
         return -1;
     }
-    dma_irq_flags[channel] = 0; // Remove the flag
+    dma_irq_rd_flags[channel] = 0; // Unset the flag
+
+    ...
+}
+
+...
+
+static ssize_t write_to_pci(struct file *filp, const char __user *user_buf, size_t len, loff_t *off) {
+    int channel = MINOR(filp->f_inode->i_rdev); // Determine which DMA channel it is
+    ...
+
+    iowrite64((((uint64_t)(len-not_copied)) << 32) | 0, bar2_ptr + 0x1008 + channel*0x10); // Generate DMA write to periphery/read from host operation
+    //printk(KERN_INFO "hdlnocgen_c5p_driver: Write to DMA channel %d command sent\n", channel);
+
+    uint32_t jiffies = wait_event_interruptible_timeout(dma_wq, dma_irq_wr_flags[channel] == 1, HZ*2); // Await the flag with 2 second timeout
+    if (!jiffies) { // Timeout happened
+        printk(KERN_ERR "hdlnocgen_c5p_driver: Write to DMA channel %d timeout\n", channel);
+        uint32_t irq_status = ioread32(bar2_ptr + (dma_cap_addrs[channel] + 0x20));
+        printk(KERN_ERR "hdlnocgen_c5p_driver: irq status %u\n", irq_status);
+        printk(KERN_ERR "hdlnocgen_c5p_driver: irq fired %u times\n", irq_fired);
+        return -1;
+    }
+    dma_irq_wr_flags[channel] = 0; // Unset the flag
 
     ...
 }
 ```
 
-Current architecture lacks the ability to discern read transactions from write transactions on the MSIX alone, because the DMA controller uses the same IRQ for both operation types. To mitigate this, each DMA channel should be equipped with an additional status register, which shows info about the last performed DMA operation, but it is not yet implemented in this DMA controller. Theoretically, this DMA controller can perform DMA transactions and collect DMA tasks simultaneously (hence two task FIFOs), so it should be possible to write to DMA chrdev and read from DMA chrdev from different threads, but current implementation doesn't allow for discerning, which transactions have finished, so this is in development.
-
 == Userspace application development
 
 === DMA operations
-Example - operations on DMA channel 4:
+OK - write and then read on channel 0:
 [source,c]
 ```
-dma_fd = open("/dev/hdlnocgen_c5p4", O_RDWR);
-if (dma_fd < 0) {
-    return dma_fd;
+int main () {
+    int dma_fd = open("/dev/hdlnocgen_c5p0", O_RDWR);
+    if (dma_fd < 0) {
+        return dma_fd;
+    }
+
+    char input_str[BUFFER_SIZE];
+    char dma_read[BUFFER_SIZE];
+
+    /* Initialize input_str */
+
+    write(dma_fd, input_str, sizeof(input_str)); // DMA channel 4 read from host
+    read(dma_fd, dma_read, sizeof(dma_read));    // DMA channel 4 write to host
+
+    /* If DMA echodevice example is used, then data in dma_read and input_str will be the same */
 }
+```
+`input_str` and `dma_read` can be of any type, just make sure that their sizes are aligned to 16 bytes (in the future support for unaligned accesses will be added and this requirement won't be there anymore).
+
+OK - parallel read and write on channel 0:
+[source,c]
+```
+int dma_fd;
+
+pthread_t threads[2];
 
 char input_str[BUFFER_SIZE];
 char dma_read[BUFFER_SIZE];
 
-/* Initialize input_str */
+void *dma_read (void *index) {
+    read(dma_fd, dma_read, sizeof(dma_read));
+}
+void *dma_write (void *index) {
+    write(dma_fd, input_str, sizeof(input_str));
+}
 
-write(dma_fd, input_str, sizeof(input_str)); // DMA channel 4 read from host
-read(dma_fd, dma_read, sizeof(dma_read));    // DMA channel 4 write to host
+int main () {
+    dma_fd = open("/dev/hdlnocgen_c5p0", O_RDWR);
+    if (dma_fd < 0) {
+        return dma_fd;
+    }
 
-/* If DMA echodevice example is used, then daat in dma_read and input_str will be the same */
+    /* Initialize input_str */
+
+    pthread_create(&threads[0], NULL, dma_read,  NULL);
+    pthread_create(&threads[1], NULL, dma_write, NULL);
+
+    pthread_join(threads[0], NULL);
+    pthread_join(threads[1], NULL);
+
+    /* If DMA echodevice example is used, then data in dma_read and input_str will be the same */
+}
 ```
 
-`input_str` and `dma_read` can be of any type, just make sure that their sizes are aligned to 16 bytes (in the future support for unaligned accesses will be added and this requirement won't be there anymore).
+OK - two parallel reads/writes on different channels:
+[source,c]
+```
+int dma_fd[2];
+
+pthread_t threads[2];
+
+char input_str[2][BUFFER_SIZE];
+char dma_read[2][BUFFER_SIZE];
+
+void *dma_read (void *index) {
+    uint64_t index_int = (uint64_t)index;
+    read(dma_fd[index_int], dma_read[index], sizeof(dma_read[index]));
+}
+void *dma_write (void *index) {
+    uint64_t index_int = (uint64_t)index;
+    write(dma_fd[index_int], input_str[index_int], sizeof(input_str[index_int]));
+}
+
+int main () {
+    dma_fd[0] = open("/dev/hdlnocgen_c5p0", O_RDWR);
+    if (dma_fd[0] < 0) {
+        return dma_fd[0];
+    }
+
+    dma_fd[1] = open("/dev/hdlnocgen_c5p3", O_RDWR);
+    if (dma_fd[1] < 0) {
+        return dma_fd[1];
+    }
+
+    /* Initialize input_str */
+
+    pthread_create(&threads[0], NULL, dma_write, (void *)(uint64_t)0);
+    pthread_create(&threads[1], NULL, dma_write, (void *)(uint64_t)1);
+    pthread_join(threads[0], NULL);
+    pthread_join(threads[1], NULL);
+
+    pthread_create(&threads[0], NULL, dma_read, (void *)(uint64_t)0);
+    pthread_create(&threads[1], NULL, dma_read, (void *)(uint64_t)1);
+    pthread_join(threads[0], NULL);
+    pthread_join(threads[1], NULL);
+
+    /* If DMA echodevice example is used, then data in dma_read and input_str will be the same */
+}
+```
+
+NOT OK!!! - two parallel reads/writes on the same channel (seriously, don't do that):
+[source,c]
+```
+int dma_fd;
+
+pthread_t threads[2];
+
+char input_str[2][BUFFER_SIZE];
+char dma_read[2][BUFFER_SIZE];
+
+void *dma_read (void *index) {
+    uint64_t index_int = (uint64_t)index;
+    read(dma_fd, dma_read[index], sizeof(dma_read[index]));
+}
+void *dma_write (void *index) {
+    uint64_t index_int = (uint64_t)index;
+    write(dma_fd, input_str[index_int], sizeof(input_str[index_int]));
+}
+
+int main () {
+    dma_fd = open("/dev/hdlnocgen_c5p0", O_RDWR);
+    if (dma_fd < 0) {
+        return dma_fd;
+    }
+
+    /* Initialize input_str */
+
+    pthread_create(&threads[0], NULL, dma_write, (void *)(uint64_t)0);
+    pthread_create(&threads[1], NULL, dma_write, (void *)(uint64_t)1); // Both write operations go through the same dma_fd to channel 0
+    pthread_join(threads[0], NULL);
+    pthread_join(threads[1], NULL);
+
+    /* Result is undefined!!! Second dma_write operation can finish prematurely, because both write operations will wait for the same flag in the driver */
+
+    pthread_create(&threads[0], NULL, dma_read, (void *)(uint64_t)0);
+    pthread_create(&threads[1], NULL, dma_read, (void *)(uint64_t)1); // Both write operations go through the same dma_fd to channel 0
+    pthread_join(threads[0], NULL);
+    pthread_join(threads[1], NULL);
+
+    /* Same for the read!!! */
+}
+```
 
 === Checking external interrupts
 
 [source,c]
 ```
-int fd_irq = open("/dev/hdlnocgen_c5p_user_irq", O_RDWR);
-if (fd_irq < 0) {
-    return fd_irq;
+int main () {
+    int fd_irq = open("/dev/hdlnocgen_c5p_user_irq", O_RDWR);
+    if (fd_irq < 0) {
+        return fd_irq;
+    }
+
+    uint8_t irq_status;
+    uint8_t deassert_irq = 0;
+    uint8_t external_interrupt_index = 3; // Interacting with external interrupt number 3
+
+    pread(fd_irq, &irq_status, sizeof(irq_status), (off_t)(external_interrupt_index)); // Check status of external interrupt number 3 (irq_status will be 1 if asserted)
+    pwrite(fd_irq, &deassert_irq, sizeof(deassert_irq), (off_t)(external_interrupt_index)); // Deassert external interrupt number 3 (status will be read as 0 until is asserted from FPGA again).
 }
-
-uint8_t irq_status;
-uint8_t deassert_irq = 0;
-uint8_t external_interrupt_index = 3; // Interacting with external interrupt number 3
-
-pread(fd_irq, &irq_status, sizeof(irq_status), (off_t)(external_interrupt_index)); // Check status of external interrupt number 3 (irq_status will be 1 if asserted)
-pwrite(fd_irq, &deassert_irq, sizeof(deassert_irq), (off_t)(external_interrupt_index)); // Deassert external interrupt number 3 (status will be read as 0 until is asserted from FPGA again).
 ```
 
 === Interaction with external CSR
 [source,c]
 ```
-int fd_csr = open("/dev/hdlnocgen_c5p_env_csr", O_RDWR);
-if (fd_csr < 0) {
-    return fd_csr;
+int main () {
+    int fd_csr = open("/dev/hdlnocgen_c5p_env_csr", O_RDWR);
+    if (fd_csr < 0) {
+        return fd_csr;
+    }
+
+    uint32_t wrdata = 0xDEADBEEF;
+    uint32_t rddata;
+
+    pwrite(fd_csr, &wrdata, 4, (off_t)(0x8)); // Write 32-bit data to address 0x8 of external CSR
+    pread(fd_csr, &rddata, 4, (off_t)(0x8)) // Read 32-bit data from address 0x8 of external CSR
 }
-
-uint32_t wrdata = 0xDEADBEEF;
-uint32_t rddata;
-
-pwrite(fd_csr, &wrdata, 4, (off_t)(0x8)); // Write 32-bit data to address 0x8 of external CSR
-pread(fd_csr, &rddata, 4, (off_t)(0x8)) // Read 32-bit data from address 0x8 of external CSR
 ```
 
 Value of `rddata` depends purely on the behaviour of the external CSR. With the driver provided in the repository external CSR can be written to or read from only with 32-bit operations.
 
 WARNING: If external CSR is not verified, transactions to it should be performed at your own risk. If AVMM-slave implementation in the external CSR contains errors, then transactions to it can lead to a kernel lockup, which can be resolved only by hard reset, potentially losing data or corrupting the OS. If there's no external CSR or AVMM plug in its place, then under no circumstances perform transactions to it as it can lead to a kernel lockup.
+
+=== Resetting DMA controller through the DMA CSR
+[source,c]
+```
+int main () {
+    int csr_fd = open("/dev/hdlnocgen_c5p_dma_csr", O_RDWR);
+    if (csr_fd < 0) {
+        return csr_fd;
+    }
+    uint32_t writedata = 0;
+    pwrite(csr_fd, &writedata, 4, (off_t)0xC);
+}
+```
