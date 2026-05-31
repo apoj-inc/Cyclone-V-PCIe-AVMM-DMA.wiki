@@ -4,71 +4,66 @@ Following register map description is for an 8-channel DMA controller. For lower
 
 === DMA CSR
 
-DMA CSR is connected to BAR[2] at 0x0000-0x0FFF. It should be accessed exclusively using 32-bit read/write operations.
+DMA CSR is connected to BAR[2] at 0x0000-0x0FFF. It should be accessed exclusively using 32-bit read/write operations. This is an example for an N-channel DMA controller for N > 2. For N == 2 `STRUCT_2_PTR == 0x0`. For N == 1 `STRUCT_1_PTR == 0x0` and strcuture 1 will not exist.
 
 ==== Register map layout
 |===
-| Address     | Name            | Mode | Default value | Description
-| 0x000       | INFO_REG        | R    | 0x00200008    | [31:16] - address of DMA channel 0 struct. [15:0] - number of DMA channels
-| 0x004       | DMAWR_TASK_FREE | R    | DMA_TQ_DEPTH  | Number of free spaces in the DMAWR task FIFO
-| 0x008       | DMARD_TASK_FREE | R    | DMA_TQ_DEPTH  | Number of free spaces in the DMARD task FIFO
-| 0x00C       | DMA_RESET       | RW   | 0xFFFFFFFF    | By writing '0 all of DMA components will reset except for the DMA CSR and MSIX table
+| Address                     | Name              | Mode | Default value | Description
+| 0x000                       | INFO_REG          | R    | 0x00400008    | [31:16] - address of DMA channel 0 struct. [15:0] - number of DMA channels
+| 0x004                       | DMAWR_TASK_FREE   | R    | DMA_TQ_DEPTH  | Number of free spaces in the DMAWR task FIFO
+| 0x008                       | DMARD_TASK_FREE   | R    | DMA_TQ_DEPTH  | Number of free spaces in the DMARD task FIFO
+| 0x00C                       | DMA_RESET         | RW   | 0xFFFFFFFF    | By writing '0 all of DMA components will reset except for the DMA CSR and MSIX table
 5+|
-| 0x040       | STRUCT_1_PTR    | R    | 0x00000040    | Address of DMA channel 1 struct, start of DMA channel 0 struct
-| 0x044-0x064 | STRUCT_0_REGS   | -    | -             | Rest of DMA channel 0 struct registers
+| 0x040                       | STRUCT_1_REGS     | R    | 0x00000080    | Address of DMA channel 1 struct, start of DMA channel 0 struct
+| 0x044..0x064                | STRUCT_0_REGS     | -    | -             | Rest of DMA channel 0 struct registers
 5+|
-| 0x080       | STRUCT_2_PTR    | R    | 0x00000060    | Address of DMA channel 2 struct, start of DMA channel 1 struct
-| 0x084-0x0A4 | STRUCT_1_REGS   | -    | -             | Rest of DMA channel 1 struct registers
+| 0x080                       | STRUCT_2_PTR      | R    | 0x000000C0    | Address of DMA channel 2 struct, start of DMA channel 1 struct
+| 0x084..0x0A4                | STRUCT_1_REGS     | -    | -             | Rest of DMA channel 1 struct registers
 5+|
-| 0x0C0       | STRUCT_3_PTR    | R    | 0x00000080    | Address of DMA channel 3 struct, start of DMA channel 2 struct
-| 0x0C4-0x0E4 | STRUCT_2_REGS   | -    | -             | Rest of DMA channel 2 struct registers
+| ...                         |  ...              | ...  |  ...          |  ... 
 5+|
-| 0x100       | STRUCT_4_PTR    | R    | 0x000000A0    | Address of DMA channel 4 struct, start of DMA channel 3 struct
-| 0x104-0x124 | STRUCT_3_REGS   | -    | -             | Rest of DMA channel 3 struct registers
-5+|
-| 0x140       | STRUCT_5_PTR    | R    | 0x000000C0    | Address of DMA channel 5 struct, start of DMA channel 4 struct
-| 0x144-0x164 | STRUCT_4_REGS   | -    | -             | Rest of DMA channel 4 struct registers
-5+|
-| 0x180       | STRUCT_6_PTR    | R    | 0x000000E0    | Address of DMA channel 6 struct, start of DMA channel 5 struct
-| 0x184-0x1A4 | STRUCT_5_REGS   | -    | -             | Rest of DMA channel 5 struct registers
-5+|
-| 0x1C0       | STRUCT_7_PTR    | R    | 0x00000100    | Address of DMA channel 7 struct, start of DMA channel 6 struct
-| 0x1C4-0x1E4 | STRUCT_6_REGS   | -    | -             | Rest of DMA channel 6 struct registers
-5+|
-| 0x200       | STRUCT_8_PTR    | R    | 0x00000000    | Address of DMA channel 8 struct, start of DMA channel 7 struct (non-existent)
-| 0x204-0x224 | STRUCT_7_REGS   | -    | -             | Rest of DMA channel 7 struct registers
+| 0x40*N                      | STRUCT_N_PTR      | R    | 0x00000000    | Address of DMA channel 8 struct, start of DMA channel 7 struct (non-existent)
+| (0x40*N+0x4)..(0x40*N+0x24) | STRUCT_(N-1)_REGS | -    | -             | Rest of DMA channel 7 struct registers
 |===
 
 ==== DMA channel N structure layout
 [cols="1,1,1,1,1"]
 |===
-| Offset | Name            | Mode | Default value                     | Description
-| 0x00   | CAP_NEXT_PTR    | R    | In previous table                 | Pointer do DMA channel N+1 struct
-| 0x04   | DMA_ADDR_LO     | RW   | 0x00000000                        | Lower 32 bits of a starting address of DMA buffer
-| 0x08   | DMA_ADDR_HI     | RW   | 0x00000000                        | Higher 32 bits of a starting address of DMA buffer
-| 0x0C   | DMA_W_BYTES_REG | R    | DMA_WORD_BYTES                    | Byte-width of data channel of DMA bus
-| 0x10   | MAX_WR_LEN      | R    | DMA_WQ_DEPTH[N] * DMA_W_BYTES_REG | Byte-size of DMAWR-FIFO
-| 0x14   | MAX_RD_LEN      | R    | DMA_RQ_DEPTH[N] * DMA_W_BYTES_REG | Byte-size of DMARD-FIFO
-| 0x1C   | WDATA_CONUT     | R    | 0x00000000                        | Number of entries in DMAWR-FIFO
-| 0x20   | RDATA_FREE      | R    | DMA_RQ_DEPTH[N]                   | Number of free spaces in DMARD-FIFO
+| Offset | Name            | Mode           | Default value                     | Description
+| 0x00   | CAP_NEXT_PTR    | R              | In previous table                 | Pointer do DMA channel N+1 struct
+| 0x04   | DMA_ADDR_LO     | RW             | 0x00000000                        | Lower 32 bits of a starting address of DMA buffer
+| 0x08   | DMA_ADDR_HI     | RW             | 0x00000000                        | Higher 32 bits of a starting address of DMA buffer
+| 0x0C   | DMA_W_BYTES_REG | R              | DMA_WORD_BYTES                    | Byte-width of data channel of DMA bus
+| 0x10   | MAX_WR_LEN      | R              | DMA_WQ_DEPTH[N] * DMA_W_BYTES_REG | Byte-size of DMAWR-FIFO
+| 0x14   | MAX_RD_LEN      | R              | DMA_RQ_DEPTH[N] * DMA_W_BYTES_REG | Byte-size of DMARD-FIFO
+| 0x18   | WDATA_CONUT     | R              | 0x00000000                        | Number of entries in DMAWR-FIFO
+| 0x1C   | RDATA_FREE      | R              | DMA_RQ_DEPTH[N]                   | Number of free spaces in DMARD-FIFO
+| 0x20   | IRQ_INFO        | In description | 0x00000000                        | [0], RW - DMAWR finished IRQ clear;
+
+[1], RW - DMARD finished IRQ clear;
+
+[2], R - DMAWR finished IRQ status;
+
+[3], R - DMARD finished IRQ status;
+
 |===
 
 === MSIX table
 
-MSIX table is connected to BAR[0] at 0x000-0xFFF
+MSIX table is connected to BAR[0] at 0x000-0xFFF. This is an example table for an N-channel DMA controller.
 
 [cols="1,1,1,1,1,1"]
 |===
-| Address | 0x0          | 0x4          | 0x8       | 0xC       | Description
-| 0x000   | MSIX_ADDR_LO | MSIX_ADDR_HI | MSIX_DATA | MSIX_MASK | DMA channel 0 interrupt
-| 0x010   | MSIX_ADDR_LO | MSIX_ADDR_HI | MSIX_DATA | MSIX_MASK | DMA channel 1 interrupt
+| Address       | 0x0          | 0x4          | 0x8       | 0xC       | Description
+| 0x000         | MSIX_ADDR_LO | MSIX_ADDR_HI | MSIX_DATA | MSIX_MASK | DMA channel 0 interrupt
+| 0x010         | MSIX_ADDR_LO | MSIX_ADDR_HI | MSIX_DATA | MSIX_MASK | DMA channel 1 interrupt
 6+| ... 
-| 0x070   | MSIX_ADDR_LO | MSIX_ADDR_HI | MSIX_DATA | MSIX_MASK | DMA channel 7 interrupt
+| 0x010*(N-1)   | MSIX_ADDR_LO | MSIX_ADDR_HI | MSIX_DATA | MSIX_MASK | DMA channel N-1 interrupt
 6+|
-| 0x080   | MSIX_ADDR_LO | MSIX_ADDR_HI | MSIX_DATA | MSIX_MASK | External interrupt 0
-| 0x090   | MSIX_ADDR_LO | MSIX_ADDR_HI | MSIX_DATA | MSIX_MASK | External interrupt 1
+| 0x010*N       | MSIX_ADDR_LO | MSIX_ADDR_HI | MSIX_DATA | MSIX_MASK | External interrupt 0
+| 0x010*(N+1)   | MSIX_ADDR_LO | MSIX_ADDR_HI | MSIX_DATA | MSIX_MASK | External interrupt 1
 6+| ... 
-| 0x0F0   | MSIX_ADDR_LO | MSIX_ADDR_HI | MSIX_DATA | MSIX_MASK | External interrupt 7
+| 0x010*(N*2-1) | MSIX_ADDR_LO | MSIX_ADDR_HI | MSIX_DATA | MSIX_MASK | External interrupt N-1
 |===
 
 === DMA task generation
@@ -88,6 +83,8 @@ DMA task generation I/O is connected to BAR[2] at 0x1000-0x1FFF. To generate DMA
 NOTE: Make sure that bit-width of bytecount and offset values are less than `DMA_BYTES_WIDTH` and `DMA_OFFFSET_WIDTH` respectively.
 
 WARNING: Check that `bytecount+offset` isn't out of bounds of the DMA buffer, because DMA doesn't check this internally. If such mistake is commited, DMA controller will write in memory, which belongs to other tasks and processes, potentially crashing the OS.
+
+WARNING: Keep track of the number of tasks generated at one moment. The DMA can collect `DMA_TQ_DEPTH` of write operations and the same amount of read operations. If the task FIFO is already full upon task generation, the kernel will lock up because iowrite32() will never finish as the deadlock is created. In future revisions of the DMA engine task requests to an overflown task FIFO will be dropped along with generating an IRQ for it to mitigate this issue.
 
 === External CSR
 
@@ -114,4 +111,4 @@ WARNING: Under no circumstances perform transactions to it as it will lead to a 
 
 After doing all this, DMA channel is ready for operation and performing DMA tasks.
 
-WARNING: When using the DMA controller, design and use your system in a way, that DMAWR-FIFO is read from and DMARD-FIFO is written to from the other end, otherwise DMA controller will get stuck because of lack of data in DMAWR-FIFO or lack of free space in DMARD-FIFO and require reprogramming the FPGA. Hard reset driven by software will get added to the DMA CSR in the future.
+WARNING: When using the DMA controller, design and use your system in a way, that DMARD-FIFO is read from and DMAWR-FIFO is written to from the other end, otherwise DMA controller will get stuck because of lack of data in DMAWR-FIFO or lack of free space in DMARD-FIFO and require performing a reset by writing to the `DMA_RESET` register.
