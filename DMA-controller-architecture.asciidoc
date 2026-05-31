@@ -2,13 +2,13 @@
 
 The DMA controller consists of two blocks - an IP-core, containing PHY+MAC layers, translating PCIe interface into Avalon-MM masters for all BAR[x], which allow for reads/writes from CPU to I/O registers and Avalon-MM slave for performing DMA and sending MSIs.
 
-image::https://github.com/user-attachments/assets/4ee61c59-cfa1-4da5-86d8-53f5c2710bd6[High level block scheme]
+image::https://github.com/user-attachments/assets/62f78712-9144-44f8-919b-eab5ebe68a95[High level block scheme]
 
 MSIs are implemented using MSIX, MSIX table, which contains all DMA and all external interrupts is at BAR[0] with 12-bit wide address. DMA controller's CSR is at BAR[2] in 0x0000..0x1000 address range. DMA controller's task generation is at BAR[2] in 0x1000..0x1FFF addresses. External CSR is at BAR[2] in 0x2000..0x2FFF address range. BAR[2] 0x3000..0x3FFF is hanging and NO transaction should take place at these addresses, otherwise the kernel will lock up. This will be fixed in future iterations by widening external CSR's address range or adding an AVMM-plug, which receives requests and returns empty answers. More specific I/O registers specification is going to be described further.
 
 == DMA controller microarchitecture
 
-image::https://github.com/user-attachments/assets/09f7f9da-db38-47a8-bde2-54588f824ac2[DMA controller uarch]
+image::https://github.com/user-attachments/assets/864ecba8-d729-4d65-9780-cdce549241df[DMA controller uarch]
 
 === Ports overview
 
